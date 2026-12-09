@@ -286,10 +286,10 @@ const AutofillStep: React.FC<{ settings: ExtensionSettings; save: SaveFn }> = ({
         </div>
 
         <div className="welcome-callout">
-            Matching goes by the site's name, so a look-alike phishing site can match too. A code lasts about 30
-            seconds and is useless without your password, but a phishing page that already has your password could
-            use it. <strong>{LET_ME_PICK}</strong> with <strong>Submit after filling</strong> off gives you a chance
-            to check the address first.
+            Duckey matches known service domains, full-domain issuers, and custom mappings you save. An
+            unfamiliar issuer needs a custom mapping before it can match a site. Automatic filling only runs on
+            HTTPS pages. <strong>{LET_ME_PICK}</strong> with <strong>Submit after filling</strong> off gives you a
+            chance to check the address first.
         </div>
     </>
 );
