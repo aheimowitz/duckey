@@ -15,6 +15,7 @@ import type {
 import { getAuthState, login, lock, logout, unlock, setPin, removePin, unlockWithPin, setPinLockOnRestart, enableBiometric, disableBiometric, unlockWithBiometric } from "./auth";
 import { settingsStorage, authStorage, codesStorage, customMappingsStorage, welcomeStorage } from "./storage";
 import { getCodes, getTimeOffset, syncCodes, createCode, updateCode, deleteCode } from "./sync";
+import { commitVaultWrite, isCurrentVaultSession, vaultGeneration } from "./vault-session";
 import { scanQRFromPage } from "./qr-scanner";
 import { getProblemReport, startProblemReport } from "./report";
 import { isOwnCode } from "./own-code";
@@ -255,8 +256,7 @@ const handleMessage = async (
 
         case "LOGIN_COMPLETE": {
             try {
-                await login(message.token, message.keyAttributes, message.email);
-                await authStorage.setMasterKey(message.masterKey);
+                await login(message.token, message.keyAttributes, message.email, message.masterKey);
 
                 // Sync codes after successful login
                 try {
@@ -359,13 +359,19 @@ const handleMessage = async (
         }
 
         case "GET_CODES": {
+            const generation = vaultGeneration();
             const codes = await getCodes(message.forceSync);
             const timeOffset = await getTimeOffset();
             const lastSync = await codesStorage.getSyncTimestamp();
-            return { success: true, data: { codes, timeOffset, lastSync } };
+            const authState = await getAuthState();
+            if (!isCurrentVaultSession(generation)) {
+                return { success: false, error: "Vault state changed" };
+            }
+            return { success: true, data: { codes, timeOffset, lastSync, authState } };
         }
 
         case "GET_CODES_FOR_DOMAIN": {
+            const generation = vaultGeneration();
             const authState = await getAuthState();
             const codes = await getCodes();
             // Load and set custom mappings before matching
@@ -373,6 +379,9 @@ const handleMessage = async (
             setCustomMappings(customMappings);
             const matches = matchCodesToDomain(codes, message.domain);
             const timeOffset = await getTimeOffset();
+            if (!isCurrentVaultSession(generation)) {
+                return { success: false, error: "Vault state changed" };
+            }
             return { success: true, data: { matches, timeOffset, authState } };
         }
 
@@ -396,13 +405,13 @@ const handleMessage = async (
         case "SET_SETTINGS": {
             // If vaultTimeout is changing, migrate the master key between storage locations
             if (message.settings.vaultTimeout !== undefined) {
-                const currentKey = await authStorage.getMasterKey();
-                if (currentKey) {
+                const generation = vaultGeneration();
+                const committed = await commitVaultWrite(generation, async () => {
+                    const currentKey = await authStorage.getMasterKey();
                     await settingsStorage.setSettings(message.settings);
-                    await authStorage.setMasterKey(currentKey);
-                } else {
-                    await settingsStorage.setSettings(message.settings);
-                }
+                    if (currentKey) await authStorage.setMasterKey(currentKey);
+                });
+                if (!committed) return { success: false, error: "Vault state changed" };
             } else {
                 await settingsStorage.setSettings(message.settings);
             }
