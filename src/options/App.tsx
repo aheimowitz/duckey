@@ -1,5 +1,7 @@
 /**
- * Options page application component.
+ * Options page application component: a sidebar of sections, one shown at a
+ * time. The shown section follows the URL hash (#autofill, #lock, ...) so a
+ * theme-change reload or a link can land on a given section.
  */
 import React, { useEffect, useRef, useState, useMemo } from "react";
 import { browser, sendMessage } from "@shared/browser";
@@ -24,6 +26,36 @@ const getExtensionVersion = (): string => {
 
 const WELCOME_URL = browser.runtime.getURL("welcome/index.html");
 
+type SectionId = "account" | "autofill" | "lock" | "sites" | "appearance" | "advanced" | "about";
+
+const SECTIONS: { id: SectionId; label: string; group: "main" | "more" }[] = [
+    { id: "account", label: "Account", group: "main" },
+    { id: "autofill", label: "Autofill", group: "main" },
+    { id: "lock", label: "Lock & unlock", group: "main" },
+    { id: "sites", label: "Site matching", group: "main" },
+    { id: "appearance", label: "Appearance", group: "main" },
+    { id: "advanced", label: "Advanced", group: "more" },
+    { id: "about", label: "About", group: "more" },
+];
+
+const readHash = (): SectionId | null => {
+    const id = window.location.hash.slice(1);
+    return SECTIONS.some((s) => s.id === id) ? (id as SectionId) : null;
+};
+
+/**
+ * "just now", "5 min ago", "3 h ago", "2 days ago".
+ */
+const formatAgo = (timestamp: number, now: number): string => {
+    const minutes = Math.floor((now - timestamp) / 60000);
+    if (minutes < 1) return "just now";
+    if (minutes < 60) return `${minutes} min ago`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours} h ago`;
+    const days = Math.floor(hours / 24);
+    return `${days} ${days === 1 ? "day" : "days"} ago`;
+};
+
 export const App: React.FC = () => {
     // Initialize theme
     useTheme();
@@ -35,7 +67,22 @@ export const App: React.FC = () => {
     const [error, setError] = useState<string | null>(null);
     const [loggingOut, setLoggingOut] = useState(false);
     const [syncing, setSyncing] = useState(false);
-    const [syncSuccess, setSyncSuccess] = useState(false);
+    const [syncError, setSyncError] = useState<string | null>(null);
+    const [lastSync, setLastSync] = useState<number | undefined>(undefined);
+    const [now, setNow] = useState(Date.now());
+
+    const [hashSection, setHashSection] = useState<SectionId | null>(readHash);
+    useEffect(() => {
+        const onHash = () => setHashSection(readHash());
+        window.addEventListener("hashchange", onHash);
+        return () => window.removeEventListener("hashchange", onHash);
+    }, []);
+
+    // Keep "synced 2 min ago" current
+    useEffect(() => {
+        const timer = setInterval(() => setNow(Date.now()), 30000);
+        return () => clearInterval(timer);
+    }, []);
 
     // PIN management state
     const [hasPIN, setHasPIN] = useState(false);
@@ -63,8 +110,9 @@ export const App: React.FC = () => {
     const [builtInSearch, setBuiltInSearch] = useState("");
     const [expandedBuiltIn, setExpandedBuiltIn] = useState<string | null>(null);
 
-    // Sites where "Suggest reporting detection problems" won't ask again
+    // Sites where "Offer to report missed fields" won't ask again
     const [mutedReportSites, setMutedReportSites] = useState(0);
+    const [showReportDetails, setShowReportDetails] = useState(false);
     useEffect(() => {
         sendMessage<{ success: boolean; data?: { mutedSites: number } }>({ type: "GET_REPORT_SUGGESTION_STATS" })
             .then((res) => setMutedReportSites(res?.data?.mutedSites ?? 0))
@@ -90,7 +138,7 @@ export const App: React.FC = () => {
                     sendMessage<{ success: boolean; data?: CustomDomainMapping[] }>({
                         type: "GET_CUSTOM_MAPPINGS",
                     }),
-                    sendMessage<{ success: boolean; data?: { codes: Code[] } }>({
+                    sendMessage<{ success: boolean; data?: { codes: Code[]; lastSync?: number } }>({
                         type: "GET_CODES",
                     }),
                 ]);
@@ -111,6 +159,7 @@ export const App: React.FC = () => {
                 }
                 if (codesResponse.success && codesResponse.data?.codes) {
                     setCodes(codesResponse.data.codes);
+                    setLastSync(codesResponse.data.lastSync);
                 }
             } catch (e) {
                 console.error("Failed to load data:", e);
@@ -172,13 +221,18 @@ export const App: React.FC = () => {
     // Handle manual sync
     const handleSync = async () => {
         setSyncing(true);
-        setSyncSuccess(false);
+        setSyncError(null);
         try {
-            await sendMessage({ type: "SYNC_CODES" });
-            setSyncSuccess(true);
-            setTimeout(() => setSyncSuccess(false), 2000);
+            const res = await sendMessage<{ success: boolean; error?: string }>({ type: "SYNC_CODES" });
+            if (res && !res.success) {
+                setSyncError(res.error || "Sync failed");
+            } else {
+                setLastSync(Date.now());
+                setNow(Date.now());
+            }
         } catch (e) {
             console.error("Failed to sync:", e);
+            setSyncError(e instanceof Error ? e.message : "Sync failed");
         } finally {
             setSyncing(false);
         }
@@ -206,10 +260,10 @@ export const App: React.FC = () => {
                 setSaved(true);
                 setTimeout(() => setSaved(false), 2000);
             } else {
-                setError(response.error || "Failed to save settings");
+                setError(response.error || "Couldn't save settings");
             }
         } catch (e) {
-            setError(e instanceof Error ? e.message : "Failed to save settings");
+            setError(e instanceof Error ? e.message : "Couldn't save settings");
         } finally {
             setSaving(false);
         }
@@ -224,6 +278,7 @@ export const App: React.FC = () => {
 
     // Handle theme change with page reload to apply new theme
     const handleThemeChange = (theme: ThemeMode) => {
+        if (settings?.theme === theme) return;
         saveSettings({ theme }).then(() => {
             // Reload the page to apply the new theme
             window.location.reload();
@@ -271,10 +326,10 @@ export const App: React.FC = () => {
                 setNewMappingIssuer("");
                 setShowAddForm(false);
             } else {
-                setError(response.error || "Failed to add mapping");
+                setError(response.error || "Couldn't add the site");
             }
         } catch (e) {
-            setError(e instanceof Error ? e.message : "Failed to add mapping");
+            setError(e instanceof Error ? e.message : "Couldn't add the site");
         } finally {
             setAddingMapping(false);
         }
@@ -293,10 +348,58 @@ export const App: React.FC = () => {
                     prev.filter((m) => m.domain.toLowerCase() !== domain.toLowerCase())
                 );
             } else {
-                setError(response.error || "Failed to delete mapping");
+                setError(response.error || "Couldn't remove the site");
             }
         } catch (e) {
-            setError(e instanceof Error ? e.message : "Failed to delete mapping");
+            setError(e instanceof Error ? e.message : "Couldn't remove the site");
+        }
+    };
+
+    const openPinSetup = () => {
+        setPinValue("");
+        setPinConfirm("");
+        setPinError(null);
+        setShowPinSetup(true);
+    };
+
+    const handleSavePin = async () => {
+        setPinError(null);
+        if (pinValue.length < 4) {
+            setPinError("PIN must be at least 4 digits");
+            return;
+        }
+        if (pinValue !== pinConfirm) {
+            setPinError("PINs don't match");
+            return;
+        }
+        setPinSaving(true);
+        try {
+            const res = await sendMessage<{ success: boolean; error?: string }>({
+                type: "SET_PIN",
+                pin: pinValue,
+                lockOnRestart: pinLockOnRestart,
+            });
+            if (res.success) {
+                setHasPIN(true);
+                setShowPinSetup(false);
+                setPinValue("");
+                setPinConfirm("");
+            } else {
+                setPinError(res.error || "Couldn't set the PIN");
+            }
+        } finally {
+            setPinSaving(false);
+        }
+    };
+
+    const handlePinLockOnRestart = async (newVal: boolean) => {
+        setPinLockOnRestart(newVal);
+        const res = await sendMessage<{ success: boolean; error?: string }>({
+            type: "SET_PIN_LOCK_ON_RESTART",
+            lockOnRestart: newVal,
+        });
+        if (res && !res.success) {
+            setPinLockOnRestart(!newVal);
         }
     };
 
@@ -323,710 +426,627 @@ export const App: React.FC = () => {
 
     if (!settings) {
         return (
-            <div className="options-container">
-                <div className="loading">Loading settings...</div>
-            </div>
+            <div className="loading">Loading settings...</div>
         );
     }
 
+    const isLoggedIn = !!authState?.isLoggedIn;
+    const visibleSections = SECTIONS.filter((s) => s.id !== "account" || isLoggedIn);
+    const section: SectionId =
+        hashSection && visibleSections.some((s) => s.id === hashSection)
+            ? hashSection
+            : visibleSections[0]!.id;
+    const bioLabel = biometricLabel();
+    const bioTitle = bioLabel.charAt(0).toUpperCase() + bioLabel.slice(1);
+    const syncMinutes = settings.syncInterval;
+
+    const navItem = (s: { id: SectionId; label: string }) => (
+        <a
+            key={s.id}
+            href={`#${s.id}`}
+            className={`nav-item${section === s.id ? " active" : ""}`}
+            aria-current={section === s.id ? "page" : undefined}
+        >
+            {s.label}
+        </a>
+    );
+
     return (
-        <div className="options-container">
-            <div className="options-header">
-                <Logo />
-                <h1>Duckey Settings</h1>
-                <a className="guide-link" href={WELCOME_URL} target="_blank" rel="noopener noreferrer">
-                    Getting started guide
-                </a>
-            </div>
+        <div className="options-layout">
+            <nav className="options-nav" aria-label="Settings sections">
+                <div className="nav-brand">
+                    <Logo />
+                    <span>Settings</span>
+                </div>
+                <div className="nav-items">
+                    {visibleSections.filter((s) => s.group === "main").map(navItem)}
+                    <div className="nav-divider" />
+                    {visibleSections.filter((s) => s.group === "more").map(navItem)}
+                </div>
+                {isLoggedIn && (
+                    <a href="#account" className="nav-account">
+                        <span className="nav-account-label">Logged in as</span>
+                        <span className="nav-account-email">{authState?.email || "Unknown"}</span>
+                        {lastSync && <span className="nav-account-label">Synced {formatAgo(lastSync, now)}</span>}
+                    </a>
+                )}
+            </nav>
 
-            <div className="options-content">
-                <section className="settings-section">
-                    <h2>Appearance</h2>
-
-                    <div className="setting-item">
-                        <div className="setting-info">
-                            <label>Theme</label>
-                            <p>
-                                Choose light or dark, and an accent color.
-                            </p>
-                        </div>
-                        <div className="theme-controls">
-                            <select
-                                value={settings.theme}
-                                onChange={(e) =>
-                                    handleThemeChange(e.target.value as ThemeMode)
+            <main className="options-main">
+                {section === "account" && isLoggedIn && (
+                    <Section title="Account" description="Your Ente account and code sync.">
+                        <Card>
+                            <Row title="Logged in as" description={authState?.email || "Unknown"}>
+                                <button className="danger-button" onClick={handleLogout} disabled={loggingOut}>
+                                    {loggingOut ? "Logging out..." : "Log out"}
+                                </button>
+                            </Row>
+                        </Card>
+                        <Card>
+                            <Row
+                                title="Sync codes"
+                                description={
+                                    (lastSync ? `Last synced ${formatAgo(lastSync, now)}. ` : "") +
+                                    `Codes sync every ${syncMinutes} ${syncMinutes === 1 ? "minute" : "minutes"} while Duckey is unlocked.`
                                 }
-                                className="select-input"
-                                aria-label="Light or dark"
                             >
-                                <option value="system">System</option>
-                                <option value="light">Light</option>
-                                <option value="dark">Dark</option>
-                            </select>
-                            <AccentPicker
-                                accent={settings.accentTheme}
-                                customColor={settings.accentCustomColor}
-                                onChange={handleAccentChange}
-                            />
-                        </div>
-                    </div>
-                </section>
+                                <button className="secondary-button" onClick={handleSync} disabled={syncing}>
+                                    {syncing ? "Syncing..." : "Sync now"}
+                                </button>
+                            </Row>
+                            {syncError && <p className="row-error">{syncError}</p>}
+                        </Card>
+                    </Section>
+                )}
 
-                <section className="settings-section">
-                    <h2>Autofill</h2>
+                {section === "autofill" && (
+                    <Section title="Autofill" description="How Duckey fills 2FA codes on sites.">
+                        <Card>
+                            <Row title="Show autofill icon in code fields" description="Click it to pick a code.">
+                                <Switch
+                                    label="Show autofill icon in code fields"
+                                    checked={settings.showAutofillIcon}
+                                    onChange={() => handleToggle("showAutofillIcon")}
+                                />
+                            </Row>
+                            <Row
+                                title="Fill automatically when one code matches"
+                                description="When off, the code list opens instead so you choose, and you can search all your codes if none match."
+                            >
+                                <Switch
+                                    label="Fill automatically when one code matches"
+                                    checked={settings.autoFillSingleMatch}
+                                    onChange={() => handleToggle("autoFillSingleMatch")}
+                                />
+                            </Row>
+                            <Row
+                                title="Submit after filling"
+                                description="Signs you in without a final click. Turn off to check the code and the site first."
+                            >
+                                <Switch
+                                    label="Submit after filling"
+                                    checked={settings.autoSubmit}
+                                    onChange={() => handleToggle("autoSubmit")}
+                                />
+                            </Row>
+                        </Card>
+                    </Section>
+                )}
 
-                    <div className="setting-item">
-                        <div className="setting-info">
-                            <label>Show autofill icon</label>
-                            <p>
-                                Display the autofill icon on detected MFA input fields.
-                            </p>
-                        </div>
-                        <label className="toggle">
-                            <input
-                                type="checkbox"
-                                checked={settings.showAutofillIcon}
-                                onChange={() =>
-                                    handleToggle("showAutofillIcon")
-                                }
-                            />
-                            <span className="toggle-slider"></span>
-                        </label>
-                    </div>
+                {section === "lock" && (
+                    <Section
+                        title="Lock & unlock"
+                        description="When Duckey locks, and quicker ways to unlock it. Your Ente password always works."
+                    >
+                        <Card>
+                            <Row title="Lock automatically" description="You can always lock from the popup." htmlFor="vault-timeout">
+                                <select
+                                    id="vault-timeout"
+                                    className="select-input"
+                                    value={settings.vaultTimeout}
+                                    onChange={(e) =>
+                                        saveSettings({ vaultTimeout: e.target.value as VaultTimeout })
+                                    }
+                                >
+                                    <option value="never">Never</option>
+                                    <option value="onRestart">When the browser restarts</option>
+                                    <option value="onSystemLock">When your computer locks</option>
+                                    <option value="5">After 5 minutes</option>
+                                    <option value="15">After 15 minutes</option>
+                                    <option value="60">After 1 hour</option>
+                                    <option value="240">After 4 hours</option>
+                                </select>
+                            </Row>
+                        </Card>
 
-                    <div className="setting-item">
-                        <div className="setting-info">
-                            <label>Auto-fill single match</label>
-                            <p>
-                                Automatically fill when only one code matches.
-                                When off, the list opens automatically on MFA fields, including when no codes match (so you can search all codes).
-                            </p>
-                        </div>
-                        <label className="toggle">
-                            <input
-                                type="checkbox"
-                                checked={settings.autoFillSingleMatch}
-                                onChange={() =>
-                                    handleToggle("autoFillSingleMatch")
-                                }
-                            />
-                            <span className="toggle-slider"></span>
-                        </label>
-                    </div>
-
-                    <div className="setting-item">
-                        <div className="setting-info">
-                            <label>Auto-submit forms</label>
-                            <p>
-                                Automatically submit the form after filling a code (on single match or when selecting a code).
-                            </p>
-                            {settings.autoSubmit && (
-                                <p style={{ color: "#e6a23c", fontSize: "12px", marginTop: "4px" }}>
-                                    ⚠️ Submits the form automatically without manual confirmation.
-                                </p>
-                            )}
-                        </div>
-                        <label className="toggle">
-                            <input
-                                type="checkbox"
-                                checked={settings.autoSubmit}
-                                onChange={() =>
-                                    handleToggle("autoSubmit")
-                                }
-                            />
-                            <span className="toggle-slider"></span>
-                        </label>
-                    </div>
-
-                    <div className="setting-item">
-                        <div className="setting-info">
-                            <label>Suggest reporting detection problems</label>
-                            <p>
-                                When Duckey seems to miss a code field or pick the wrong one, offer to report it.
-                                Duckey checks this on your device and sends nothing unless you choose to report.
-                                It asks at most 3 times a day, and once you answer it waits a week before asking
-                                on that site again (or never, after you report or choose "Don't ask on this site").
-                            </p>
-                            {mutedReportSites > 0 && (
-                                <p className="pin-status-row" style={{ marginTop: "8px" }}>
-                                    Not asking on {mutedReportSites} {mutedReportSites === 1 ? "site" : "sites"}.
-                                    <button className="secondary-button" onClick={resetReportSuggestions}>
-                                        Reset
-                                    </button>
-                                </p>
-                            )}
-                        </div>
-                        <label className="toggle">
-                            <input
-                                type="checkbox"
-                                checked={settings.suggestDetectionReports}
-                                onChange={() =>
-                                    handleToggle("suggestDetectionReports")
-                                }
-                            />
-                            <span className="toggle-slider"></span>
-                        </label>
-                    </div>
-                </section>
-
-                <section className="settings-section">
-                    <h2>Security</h2>
-
-                    <div className="setting-item">
-                        <div className="setting-info">
-                            <label>Vault timeout</label>
-                            <p>
-                                Lock the vault automatically. You can always lock manually with the lock button in the popup.
-                            </p>
-                        </div>
-                        <select
-                            className="select-input"
-                            value={settings.vaultTimeout}
-                            onChange={(e) =>
-                                saveSettings({ vaultTimeout: e.target.value as VaultTimeout })
-                            }
-                        >
-                            <option value="never">Never</option>
-                            <option value="onRestart">On browser restart</option>
-                            <option value="onSystemLock">On system lock</option>
-                            <option value="5">After 5 minutes</option>
-                            <option value="15">After 15 minutes</option>
-                            <option value="60">After 1 hour</option>
-                            <option value="240">After 4 hours</option>
-                        </select>
-                    </div>
-
-                    {authState?.isUnlocked && (
-                        <div className="setting-item vertical">
-                            <div className="setting-info">
-                                <label>PIN unlock</label>
-                                <p>
-                                    When your vault is locked — by the lock button or an auto-lock trigger above — you can enter this PIN instead of your full password.
-                                    Your Ente password always works as a fallback. The PIN is stored locally and never sent to Ente.
-                                </p>
-                                {settings.vaultTimeout === "never" && (
-                                    <p className="setting-hint">
-                                        With vault timeout set to Never, your vault only locks when you use the lock button manually.
-                                    </p>
-                                )}
-                            </div>
-
-                            {!showPinSetup ? (
-                                <div>
-                                    <div className="pin-status-row">
-                                        {hasPIN ? (
-                                            <>
-                                                <span className="pin-status-badge">PIN enabled</span>
-                                                <button
-                                                    className="secondary-button"
-                                                    onClick={() => {
-                                                        setPinValue("");
-                                                        setPinConfirm("");
-                                                        setPinError(null);
-                                                        setShowPinSetup(true);
-                                                    }}
-                                                >
-                                                    Change PIN
+                        {authState?.isUnlocked ? (
+                            <Card>
+                                <Row
+                                    title="Unlock with a PIN"
+                                    badge={hasPIN ? "On" : undefined}
+                                    description="4–8 digits instead of your Ente password. Stored only on this device, never sent to Ente."
+                                >
+                                    {!showPinSetup && (
+                                        <div className="button-row">
+                                            {hasPIN ? (
+                                                <>
+                                                    <button className="secondary-button" onClick={openPinSetup}>
+                                                        Change PIN
+                                                    </button>
+                                                    <button
+                                                        className="danger-button"
+                                                        onClick={async () => {
+                                                            await sendMessage({ type: "REMOVE_PIN" });
+                                                            setHasPIN(false);
+                                                        }}
+                                                    >
+                                                        Turn off
+                                                    </button>
+                                                </>
+                                            ) : (
+                                                <button className="primary-button" onClick={openPinSetup}>
+                                                    Set up
                                                 </button>
-                                                <button
-                                                    className="danger-button"
-                                                    onClick={async () => {
-                                                        await sendMessage({ type: "REMOVE_PIN" });
-                                                        setHasPIN(false);
-                                                    }}
-                                                >
-                                                    Remove PIN
-                                                </button>
-                                            </>
-                                        ) : (
-                                            <button
-                                                className="secondary-button"
-                                                onClick={() => {
-                                                    setPinValue("");
-                                                    setPinConfirm("");
-                                                    setPinError(null);
-                                                    setShowPinSetup(true);
-                                                }}
-                                            >
-                                                Set PIN
-                                            </button>
-                                        )}
-                                    </div>
-                                    {hasPIN && (
-                                        <div style={{ marginTop: "14px" }}>
-                                            <label className="pin-checkbox-label">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={pinLockOnRestart}
-                                                    onChange={async (e) => {
-                                                        const newVal = e.target.checked;
-                                                        setPinLockOnRestart(newVal);
-                                                        const res = await sendMessage<{ success: boolean; error?: string }>({
-                                                            type: "SET_PIN_LOCK_ON_RESTART",
-                                                            lockOnRestart: newVal,
-                                                        });
-                                                        if (res && !res.success) {
-                                                            setPinLockOnRestart(!newVal);
-                                                        }
-                                                    }}
-                                                />
-                                                <span>Require master password on browser restart (Recommended)</span>
-                                            </label>
-                                            <p className="setting-hint" style={{ marginLeft: "23px", marginTop: "2px" }}>
-                                                When enabled, your PIN is only valid during the browser session. Closing the browser requires your master password once.
-                                            </p>
+                                            )}
                                         </div>
                                     )}
-                                </div>
-                            ) : (
-                                <div className="pin-setup-form">
-                                    <input
-                                        type="password"
-                                        inputMode="numeric"
-                                        className="form-input"
-                                        placeholder="Enter PIN (4–8 digits)"
-                                        value={pinValue}
-                                        onChange={(e) => setPinValue(e.target.value.replace(/\D/g, "").slice(0, 8))}
-                                        autoFocus
-                                        autoComplete="new-password"
-                                    />
-                                    <input
-                                        type="password"
-                                        inputMode="numeric"
-                                        className="form-input"
-                                        placeholder="Confirm PIN"
-                                        value={pinConfirm}
-                                        onChange={(e) => setPinConfirm(e.target.value.replace(/\D/g, "").slice(0, 8))}
-                                        autoComplete="new-password"
-                                    />
-                                    <label className="pin-checkbox-label">
-                                        <input
-                                            type="checkbox"
-                                            checked={pinLockOnRestart}
-                                            onChange={(e) => setPinLockOnRestart(e.target.checked)}
-                                        />
-                                        <span>Require master password on browser restart (Recommended)</span>
-                                    </label>
-                                    {pinError && <p className="pin-error">{pinError}</p>}
-                                    <div className="form-actions">
-                                        <button
-                                            className="cancel-button"
-                                            onClick={() => setShowPinSetup(false)}
-                                        >
-                                            Cancel
-                                        </button>
-                                        <button
-                                            className="save-button"
-                                            disabled={pinSaving}
-                                            onClick={async () => {
-                                                setPinError(null);
-                                                if (pinValue.length < 4) {
-                                                    setPinError("PIN must be at least 4 digits");
-                                                    return;
-                                                }
-                                                if (pinValue !== pinConfirm) {
-                                                    setPinError("PINs do not match");
-                                                    return;
-                                                }
-                                                setPinSaving(true);
-                                                try {
-                                                    const res = await sendMessage<{ success: boolean; error?: string }>({
-                                                        type: "SET_PIN",
-                                                        pin: pinValue,
-                                                        lockOnRestart: pinLockOnRestart,
-                                                    });
-                                                    if (res.success) {
-                                                        setHasPIN(true);
-                                                        setShowPinSetup(false);
-                                                        setPinValue("");
-                                                        setPinConfirm("");
-                                                    } else {
-                                                        setPinError(res.error || "Failed to set PIN");
-                                                    }
-                                                } finally {
-                                                    setPinSaving(false);
-                                                }
-                                            }}
-                                        >
-                                            {pinSaving ? "Saving..." : "Save PIN"}
-                                        </button>
+                                </Row>
+                                {settings.vaultTimeout === "never" && hasPIN && !showPinSetup && (
+                                    <p className="row-note">
+                                        Lock automatically is set to Never, so the PIN is only asked for after you lock from the popup.
+                                    </p>
+                                )}
+                                {showPinSetup && (
+                                    <div className="row-form">
+                                        <div className="pin-inputs">
+                                            <input
+                                                type="password"
+                                                inputMode="numeric"
+                                                className="form-input"
+                                                placeholder="PIN (4–8 digits)"
+                                                aria-label="PIN"
+                                                value={pinValue}
+                                                onChange={(e) => setPinValue(e.target.value.replace(/\D/g, "").slice(0, 8))}
+                                                autoFocus
+                                                autoComplete="new-password"
+                                            />
+                                            <input
+                                                type="password"
+                                                inputMode="numeric"
+                                                className="form-input"
+                                                placeholder="Confirm PIN"
+                                                aria-label="Confirm PIN"
+                                                value={pinConfirm}
+                                                onChange={(e) => setPinConfirm(e.target.value.replace(/\D/g, "").slice(0, 8))}
+                                                autoComplete="new-password"
+                                            />
+                                        </div>
+                                        {pinError && <p className="row-error">{pinError}</p>}
+                                        <div className="form-actions">
+                                            <button className="cancel-button" onClick={() => setShowPinSetup(false)}>
+                                                Cancel
+                                            </button>
+                                            <button className="primary-button" disabled={pinSaving} onClick={handleSavePin}>
+                                                {pinSaving ? "Saving..." : "Save PIN"}
+                                            </button>
+                                        </div>
                                     </div>
-                                </div>
-                            )}
-                        </div>
-                    )}
+                                )}
+                                {(hasPIN || showPinSetup) && (
+                                    <Row
+                                        sub
+                                        title="Ask for your Ente password after a browser restart"
+                                        badge="Recommended"
+                                        description="The PIN then only works until you close the browser."
+                                    >
+                                        <Switch
+                                            label="Ask for your Ente password after a browser restart"
+                                            checked={pinLockOnRestart}
+                                            onChange={() =>
+                                                // While the form is open the choice is saved with the PIN
+                                                showPinSetup
+                                                    ? setPinLockOnRestart(!pinLockOnRestart)
+                                                    : handlePinLockOnRestart(!pinLockOnRestart).catch(console.error)
+                                            }
+                                        />
+                                    </Row>
+                                )}
+                            </Card>
+                        ) : (
+                            <Card>
+                                <Row
+                                    title="Unlock with a PIN"
+                                    badge={hasPIN ? "On" : undefined}
+                                    description="Unlock Duckey to set up or change a PIN."
+                                />
+                            </Card>
+                        )}
 
-                    {/* Turning on needs the unlocked master key; turning off doesn't */}
-                    {(biometric || (authState?.isUnlocked && biometricAvailable)) && (
-                        <div className="setting-item vertical">
-                            <div className="setting-info">
-                                <label>{biometricLabel()} unlock</label>
-                                <p>
-                                    Unlock your vault with {biometricLabel()} instead of your password or PIN.
-                                    Your vault key is encrypted with a secret that only this device's {biometricLabel()} can produce,
-                                    so it never leaves this device and is never sent to Ente. Your Ente password always works as a fallback.
-                                </p>
-                            </div>
-                            <div className="pin-status-row">
-                                {biometric ? (
-                                    <>
-                                        <span className="pin-status-badge">{biometricLabel()} enabled</span>
+                        {/* Turning on needs the unlocked master key; turning off doesn't */}
+                        {(biometric || (authState?.isUnlocked && biometricAvailable)) && (
+                            <Card>
+                                <Row
+                                    title={`Unlock with ${bioLabel}`}
+                                    badge={biometric ? "On" : undefined}
+                                    description={`Uses this device's sign-in. Your key never leaves this device and is never sent to Ente.${
+                                        biometric ? "" : ` ${bioTitle} may ask you to confirm twice while setting up.`
+                                    }`}
+                                >
+                                    {biometric ? (
                                         <button
                                             className="danger-button"
                                             onClick={() => handleDisableBiometric().catch(console.error)}
                                         >
                                             Turn off
                                         </button>
-                                    </>
-                                ) : (
-                                    <button
-                                        className="secondary-button"
-                                        disabled={biometricBusy}
-                                        onClick={() => handleEnableBiometric().catch(console.error)}
-                                    >
-                                        {biometricBusy ? `Waiting for ${biometricLabel()}...` : `Set up ${biometricLabel()}`}
+                                    ) : (
+                                        <button
+                                            className="primary-button"
+                                            disabled={biometricBusy}
+                                            onClick={() => handleEnableBiometric().catch(console.error)}
+                                        >
+                                            {biometricBusy ? `Waiting for ${bioLabel}...` : "Set up"}
+                                        </button>
+                                    )}
+                                </Row>
+                                {biometricError && <p className="row-error">{biometricError}</p>}
+                            </Card>
+                        )}
+                    </Section>
+                )}
+
+                {section === "sites" && (
+                    <Section
+                        title="Site matching"
+                        description="Tell Duckey which code belongs to a site when it can't work it out. A domain covers its subdomains too."
+                    >
+                        <Card>
+                            <div className="card-header">
+                                <h2>Your sites</h2>
+                                {!showAddForm && (
+                                    <button className="primary-button" onClick={() => setShowAddForm(true)}>
+                                        Add site
                                     </button>
                                 )}
                             </div>
-                            {!biometric && (
-                                <p className="setting-hint" style={{ marginTop: "8px" }}>
-                                    {biometricLabel()} may ask you to confirm twice while setting up.
-                                </p>
-                            )}
-                            {biometricError && <p className="pin-error">{biometricError}</p>}
-                        </div>
-                    )}
-                </section>
 
-                <section className="settings-section">
-                    <h2>Domain Mappings</h2>
-                    <p className="section-description">
-                        Custom mappings help match websites to your codes when automatic detection doesn't work.
-                    </p>
-
-                    {/* Custom Mappings */}
-                    <div className="mappings-subsection">
-                        <h3>Custom Mappings</h3>
-
-                        {customMappings.length === 0 && !showAddForm ? (
-                            <p className="empty-state">No custom mappings yet.</p>
-                        ) : (
-                            <div className="mappings-list">
-                                {customMappings
-                                    .sort((a, b) => b.createdAt - a.createdAt)
-                                    .map((mapping) => (
-                                        <div key={mapping.domain} className="mapping-item">
-                                            <div className="mapping-info">
-                                                <span className="mapping-domain">{mapping.domain}</span>
-                                                <span className="mapping-arrow">→</span>
-                                                <span className="mapping-issuer">{mapping.issuer}</span>
-                                            </div>
-                                            <button
-                                                className="delete-button"
-                                                onClick={() => handleDeleteMapping(mapping.domain)}
-                                                title="Delete mapping"
-                                            >
-                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                                                    <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" />
-                                                </svg>
-                                            </button>
-                                        </div>
-                                    ))}
-                            </div>
-                        )}
-
-                        {showAddForm ? (
-                            <div className="add-mapping-form">
-                                <div className="form-row">
+                            {showAddForm && (
+                                <div className="row-form add-mapping-form">
                                     <input
                                         type="text"
-                                        placeholder="Domain (e.g., mycompany.okta.com)"
+                                        placeholder="Domain, like mycompany.okta.com"
+                                        aria-label="Domain"
                                         value={newMappingDomain}
                                         onChange={(e) => setNewMappingDomain(e.target.value)}
                                         className="form-input"
+                                        autoFocus
                                     />
-                                </div>
-                                <div className="form-row">
                                     <SearchableSelect
                                         options={uniqueIssuers}
                                         value={newMappingIssuer}
                                         onChange={setNewMappingIssuer}
-                                        placeholder="Search for a code..."
+                                        placeholder="Choose a code"
                                     />
+                                    <div className="form-actions">
+                                        <button
+                                            className="cancel-button"
+                                            onClick={() => {
+                                                setShowAddForm(false);
+                                                setNewMappingDomain("");
+                                                setNewMappingIssuer("");
+                                            }}
+                                        >
+                                            Cancel
+                                        </button>
+                                        <button
+                                            className="primary-button"
+                                            onClick={handleAddMapping}
+                                            disabled={addingMapping || !newMappingDomain.trim() || !newMappingIssuer}
+                                        >
+                                            {addingMapping ? "Saving..." : "Save"}
+                                        </button>
+                                    </div>
                                 </div>
-                                <div className="form-actions">
-                                    <button
-                                        className="cancel-button"
-                                        onClick={() => {
-                                            setShowAddForm(false);
-                                            setNewMappingDomain("");
-                                            setNewMappingIssuer("");
-                                        }}
-                                    >
-                                        Cancel
-                                    </button>
-                                    <button
-                                        className="save-button"
-                                        onClick={handleAddMapping}
-                                        disabled={
-                                            addingMapping ||
-                                            !newMappingDomain.trim() ||
-                                            !newMappingIssuer
-                                        }
-                                    >
-                                        {addingMapping ? "Saving..." : "Save"}
-                                    </button>
-                                </div>
-                            </div>
-                        ) : (
+                            )}
+
+                            {customMappings.length === 0 ? (
+                                !showAddForm && <p className="empty-state">No sites added yet.</p>
+                            ) : (
+                                <table className="mapping-table">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Site</th>
+                                            <th scope="col">Uses code from</th>
+                                            <th scope="col"><span className="visually-hidden">Actions</span></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {[...customMappings]
+                                            .sort((a, b) => b.createdAt - a.createdAt)
+                                            .map((mapping) => (
+                                                <tr key={mapping.domain}>
+                                                    <td className="mapping-domain">{mapping.domain}</td>
+                                                    <td>{mapping.issuer}</td>
+                                                    <td className="mapping-actions">
+                                                        <button
+                                                            className="link-button danger"
+                                                            onClick={() => handleDeleteMapping(mapping.domain)}
+                                                            aria-label={`Remove ${mapping.domain}`}
+                                                        >
+                                                            Remove
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                    </tbody>
+                                </table>
+                            )}
+                        </Card>
+
+                        <Card>
                             <button
-                                className="add-mapping-button"
-                                onClick={() => setShowAddForm(true)}
+                                className="card-header collapse-toggle"
+                                onClick={() => setShowBuiltIn(!showBuiltIn)}
+                                aria-expanded={showBuiltIn}
                             >
-                                + Add Mapping
+                                <h2>Built-in sites ({Object.keys(builtInMappings).length})</h2>
+                                <svg
+                                    width="18"
+                                    height="18"
+                                    viewBox="0 0 24 24"
+                                    fill="currentColor"
+                                    aria-hidden="true"
+                                    style={{ transform: showBuiltIn ? "rotate(180deg)" : "none", transition: "transform 0.2s" }}
+                                >
+                                    <path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z" />
+                                </svg>
                             </button>
-                        )}
-                    </div>
 
-                    {/* Built-in Mappings */}
-                    <div className="mappings-subsection builtin">
-                        <button
-                            className="collapse-toggle"
-                            onClick={() => setShowBuiltIn(!showBuiltIn)}
-                        >
-                            <svg
-                                width="16"
-                                height="16"
-                                viewBox="0 0 24 24"
-                                fill="currentColor"
-                                style={{
-                                    transform: showBuiltIn ? "rotate(90deg)" : "rotate(0deg)",
-                                    transition: "transform 0.2s",
-                                }}
-                            >
-                                <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" />
-                            </svg>
-                            <h3>Built-in Mappings ({Object.keys(builtInMappings).length})</h3>
-                        </button>
-
-                        {showBuiltIn && (
-                            <>
-                                <div className="search-box">
+                            {showBuiltIn && (
+                                <div className="builtin-body">
                                     <input
-                                        type="text"
-                                        placeholder="Search built-in mappings..."
+                                        type="search"
+                                        placeholder="Search built-in sites"
+                                        aria-label="Search built-in sites"
                                         value={builtInSearch}
                                         onChange={(e) => setBuiltInSearch(e.target.value)}
-                                        className="search-input"
+                                        className="form-input"
                                     />
-                                </div>
-                                <div className="mappings-list builtin-list">
-                                    {filteredBuiltInMappings.map(([issuer, domains]) => {
-                                        const isExpanded = expandedBuiltIn === issuer;
-                                        return (
-                                            <div
-                                                key={issuer}
-                                                className={`mapping-item builtin ${isExpanded ? "expanded" : ""}`}
-                                                onClick={() => setExpandedBuiltIn(isExpanded ? null : issuer)}
-                                            >
-                                                <div className="mapping-info">
-                                                    <span className="mapping-issuer">{issuer}</span>
-                                                    <span className="mapping-arrow">→</span>
+                                    <div className="builtin-list">
+                                        {filteredBuiltInMappings.map(([issuer, domains]) => {
+                                            const isExpanded = expandedBuiltIn === issuer;
+                                            return (
+                                                <button
+                                                    key={issuer}
+                                                    className={`builtin-item${isExpanded ? " expanded" : ""}`}
+                                                    onClick={() => setExpandedBuiltIn(isExpanded ? null : issuer)}
+                                                    aria-expanded={isExpanded}
+                                                >
+                                                    <span className="builtin-issuer">{issuer}</span>
                                                     {isExpanded ? (
-                                                        <div className="mapping-domains-expanded">
+                                                        <span className="builtin-domains-expanded">
                                                             {domains.map((domain) => (
                                                                 <span key={domain} className="domain-tag">
                                                                     {domain}
                                                                 </span>
                                                             ))}
-                                                        </div>
-                                                    ) : (
-                                                        <span className="mapping-domains">
-                                                            {domains.join(", ")}
                                                         </span>
+                                                    ) : (
+                                                        <span className="builtin-domains">{domains.join(", ")}</span>
                                                     )}
-                                                </div>
-                                                <svg
-                                                    className="expand-icon"
-                                                    width="16"
-                                                    height="16"
-                                                    viewBox="0 0 24 24"
-                                                    fill="currentColor"
-                                                    style={{
-                                                        transform: isExpanded ? "rotate(180deg)" : "rotate(0deg)",
-                                                        transition: "transform 0.2s",
-                                                    }}
-                                                >
-                                                    <path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z" />
-                                                </svg>
-                                            </div>
-                                        );
-                                    })}
-                                    {filteredBuiltInMappings.length === 0 && (
-                                        <p className="empty-state">No matches found.</p>
-                                    )}
+                                                </button>
+                                            );
+                                        })}
+                                        {filteredBuiltInMappings.length === 0 && (
+                                            <p className="empty-state">No matches.</p>
+                                        )}
+                                    </div>
                                 </div>
-                            </>
-                        )}
-                    </div>
-                </section>
-
-                <section className="settings-section">
-                    <h2>Server</h2>
-
-                    <div className="setting-item vertical">
-                        <div className="setting-info">
-                            <label>Server URL</label>
-                            <p>
-                                Leave empty to use Ente Cloud. Set a custom URL for self-hosted instances.
-                            </p>
-                        </div>
-                        <input
-                            type="url"
-                            className="text-input"
-                            placeholder="https://api.ente.io"
-                            value={settings.serverUrl || ""}
-                            onChange={(e) => {
-                                const newUrl = e.target.value;
-                                setSettings((prev) =>
-                                    prev ? { ...prev, serverUrl: newUrl } : null
-                                );
-                            }}
-                            onBlur={() => {
-                                saveSettings({ serverUrl: settings.serverUrl || "" });
-                            }}
-                            onKeyDown={(e) => {
-                                if (e.key === "Enter") {
-                                    saveSettings({ serverUrl: settings.serverUrl || "" });
-                                }
-                            }}
-                        />
-                    </div>
-
-                    <div className="setting-item vertical">
-                        <div className="setting-info">
-                            <label>Accounts URL</label>
-                            <p>
-                                URL of the Ente Accounts web app, used for passkeys. Leave empty to use the one your server provides.
-                            </p>
-                        </div>
-                        <input
-                            type="url"
-                            className="text-input"
-                            placeholder="Provided by your server"
-                            value={settings.accountsUrl || ""}
-                            onChange={(e) => {
-                                const newUrl = e.target.value;
-                                setSettings((prev) =>
-                                    prev ? { ...prev, accountsUrl: newUrl } : null
-                                );
-                            }}
-                            onBlur={() => {
-                                saveSettings({ accountsUrl: settings.accountsUrl || "" });
-                            }}
-                            onKeyDown={(e) => {
-                                if (e.key === "Enter") {
-                                    saveSettings({ accountsUrl: settings.accountsUrl || "" });
-                                }
-                            }}
-                        />
-                    </div>
-                </section>
-
-                {authState?.isLoggedIn && (
-                    <section className="settings-section">
-                        <h2>Account</h2>
-
-                        <div className="setting-item">
-                            <div className="setting-info">
-                                <label>Logged in as</label>
-                                <p>{authState.email || "Unknown"}</p>
-                            </div>
-                            <button
-                                className="logout-button"
-                                onClick={handleLogout}
-                                disabled={loggingOut}
-                            >
-                                {loggingOut ? "Logging out..." : "Log out"}
-                            </button>
-                        </div>
-
-                        <div className="setting-item">
-                            <div className="setting-info">
-                                <label>Sync codes</label>
-                                <p>
-                                    Codes sync automatically every 5 minutes.
-                                </p>
-                            </div>
-                            <button
-                                className="sync-button"
-                                onClick={handleSync}
-                                disabled={syncing}
-                            >
-                                {syncing ? "Syncing..." : syncSuccess ? "Synced!" : "Sync now"}
-                            </button>
-                        </div>
-                    </section>
+                            )}
+                        </Card>
+                    </Section>
                 )}
 
-                {(saving || saved || error) && (
-                    <div className="status-bar">
-                        {saving && <span className="saving">Saving...</span>}
-                        {saved && <span className="saved">Settings saved!</span>}
-                        {error && <span className="error">{error}</span>}
-                    </div>
+                {section === "appearance" && (
+                    <Section title="Appearance">
+                        <Card>
+                            <Row title="Mode">
+                                <div className="segmented" role="radiogroup" aria-label="Mode">
+                                    {(["system", "light", "dark"] as ThemeMode[]).map((mode) => (
+                                        <button
+                                            key={mode}
+                                            role="radio"
+                                            aria-checked={settings.theme === mode}
+                                            className={settings.theme === mode ? "active" : ""}
+                                            onClick={() => handleThemeChange(mode)}
+                                        >
+                                            {mode === "system" ? "System" : mode === "light" ? "Light" : "Dark"}
+                                        </button>
+                                    ))}
+                                </div>
+                            </Row>
+                            <Row title="Accent color">
+                                <AccentPicker
+                                    accent={settings.accentTheme}
+                                    customColor={settings.accentCustomColor}
+                                    onChange={handleAccentChange}
+                                />
+                            </Row>
+                        </Card>
+                    </Section>
                 )}
-            </div>
 
-            <div className="options-footer">
-                <p>
-                    Duckey v{getExtensionVersion()} •{" "}
-                    <a href={WELCOME_URL} target="_blank" rel="noopener noreferrer">
-                        Guide
-                    </a>
-                    {" • "}
-                    <a
-                        href={REPO_URL}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                    >
-                        GitHub
-                    </a>
-                    {" • "}
-                    <a
-                        href={NEW_ISSUE_URL}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                    >
-                        Report an issue
-                    </a>
-                    {" • "}
-                    <a
-                        href="https://ente.io"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                    >
-                        ente.io
-                    </a>
-                </p>
-                <p className="options-footer-review">
-                    Enjoying Duckey?{" "}
-                    <a
-                        href={getReviewUrl()}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                    >
-                        Leave a review
-                    </a>
-                </p>
+                {section === "advanced" && (
+                    <Section title="Advanced">
+                        <Card>
+                            <Row
+                                title="Offer to report missed fields"
+                                description="Asks when Duckey seems to miss a code field or pick the wrong one. It checks on your device and sends nothing unless you report."
+                            >
+                                <Switch
+                                    label="Offer to report missed fields"
+                                    checked={settings.suggestDetectionReports}
+                                    onChange={() => handleToggle("suggestDetectionReports")}
+                                />
+                            </Row>
+                            <div className="row-extra">
+                                <button
+                                    className="link-button"
+                                    onClick={() => setShowReportDetails(!showReportDetails)}
+                                    aria-expanded={showReportDetails}
+                                >
+                                    {showReportDetails ? "Hide details" : "Learn more"}
+                                </button>
+                                {showReportDetails && (
+                                    <p className="row-note">
+                                        It asks at most 3 times a day. Once you answer, it waits a week before asking on
+                                        that site again, or never after you report or choose "Don't ask on this site".
+                                    </p>
+                                )}
+                                {mutedReportSites > 0 && (
+                                    <p className="row-note inline">
+                                        Muted on {mutedReportSites} {mutedReportSites === 1 ? "site" : "sites"}.
+                                        <button className="link-button" onClick={resetReportSuggestions}>
+                                            Ask again everywhere
+                                        </button>
+                                    </p>
+                                )}
+                            </div>
+                        </Card>
+
+                        <h2 className="subsection-title">Self-hosted server</h2>
+                        <Card>
+                            <Row
+                                stacked
+                                title="Server URL"
+                                description="Leave empty to use Ente Cloud."
+                                htmlFor="server-url"
+                            >
+                                <input
+                                    id="server-url"
+                                    type="url"
+                                    className="form-input"
+                                    placeholder="https://api.ente.io"
+                                    value={settings.serverUrl || ""}
+                                    onChange={(e) => {
+                                        const newUrl = e.target.value;
+                                        setSettings((prev) => (prev ? { ...prev, serverUrl: newUrl } : null));
+                                    }}
+                                    onBlur={() => saveSettings({ serverUrl: settings.serverUrl || "" })}
+                                    onKeyDown={(e) => {
+                                        if (e.key === "Enter") saveSettings({ serverUrl: settings.serverUrl || "" });
+                                    }}
+                                />
+                            </Row>
+                            <Row
+                                stacked
+                                title="Accounts app URL"
+                                description="Used for passkeys. Leave empty to use the one your server provides."
+                                htmlFor="accounts-url"
+                            >
+                                <input
+                                    id="accounts-url"
+                                    type="url"
+                                    className="form-input"
+                                    placeholder="Provided by your server"
+                                    value={settings.accountsUrl || ""}
+                                    onChange={(e) => {
+                                        const newUrl = e.target.value;
+                                        setSettings((prev) => (prev ? { ...prev, accountsUrl: newUrl } : null));
+                                    }}
+                                    onBlur={() => saveSettings({ accountsUrl: settings.accountsUrl || "" })}
+                                    onKeyDown={(e) => {
+                                        if (e.key === "Enter") saveSettings({ accountsUrl: settings.accountsUrl || "" });
+                                    }}
+                                />
+                            </Row>
+                        </Card>
+                    </Section>
+                )}
+
+                {section === "about" && (
+                    <Section title="About">
+                        <Card>
+                            <Row title="Duckey" description={`Version ${getExtensionVersion()}. Independent and open source; not made by Ente.`} />
+                            <LinkRow href={WELCOME_URL} title="Getting started guide" />
+                            <LinkRow href={REPO_URL} title="Source code on GitHub" />
+                            <LinkRow href={NEW_ISSUE_URL} title="Report an issue" />
+                            <LinkRow href="https://ente.io" title="ente.io" />
+                            <LinkRow href={getReviewUrl()} title="Leave a review" />
+                        </Card>
+                    </Section>
+                )}
+            </main>
+
+            <div className="status-toast" role="status" aria-live="polite">
+                {error ? (
+                    <span className="error">{error}</span>
+                ) : saving ? (
+                    <span className="saving">Saving...</span>
+                ) : saved ? (
+                    <span className="saved">Saved</span>
+                ) : null}
             </div>
         </div>
     );
 };
 
+const Section: React.FC<{ title: string; description?: string; children: React.ReactNode }> = ({
+    title,
+    description,
+    children,
+}) => (
+    <section className="settings-section">
+        <header className="section-header">
+            <h1>{title}</h1>
+            {description && <p>{description}</p>}
+        </header>
+        {children}
+    </section>
+);
+
+const Card: React.FC<{ children: React.ReactNode }> = ({ children }) => <div className="settings-card">{children}</div>;
+
+const Row: React.FC<{
+    title: string;
+    description?: string;
+    badge?: string;
+    htmlFor?: string;
+    stacked?: boolean;
+    sub?: boolean;
+    children?: React.ReactNode;
+}> = ({ title, description, badge, htmlFor, stacked, sub, children }) => (
+    <div className={`setting-row${stacked ? " stacked" : ""}${sub ? " sub" : ""}`}>
+        <div className="setting-info">
+            <div className="setting-title">
+                {htmlFor ? <label htmlFor={htmlFor}>{title}</label> : <span>{title}</span>}
+                {badge && <span className="badge">{badge}</span>}
+            </div>
+            {description && <p>{description}</p>}
+        </div>
+        {children && <div className="setting-control">{children}</div>}
+    </div>
+);
+
+const Switch: React.FC<{ label: string; checked: boolean; onChange: () => void }> = ({ label, checked, onChange }) => (
+    <label className="toggle">
+        <input type="checkbox" role="switch" aria-label={label} checked={checked} onChange={onChange} />
+        <span className="toggle-slider" aria-hidden="true"></span>
+    </label>
+);
+
+const LinkRow: React.FC<{ href: string; title: string }> = ({ href, title }) => (
+    <a className="setting-row link-row" href={href} target="_blank" rel="noopener noreferrer">
+        <span className="setting-title">{title}</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+        </svg>
+    </a>
+);
+
 // Logo component - Duckey duck-key mark
 const Logo: React.FC = () => (
-    <svg width="40" height="40" viewBox="0 0 24 24" fill="none">
+    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <rect width="24" height="24" rx="5.25" style={{ fill: "var(--accent)" }} />
         <path d="M6.75 10.5C4.13 9.94 1.69 10.5 1.69 12C1.69 13.5 4.13 14.06 6.75 13.5Z" fill="#F7A325" />
         <path d="M11.25 10.31H21A.75.75 0 0 1 21.75 11.06V12.56A.75.75 0 0 1 21 13.31H20.25V15.75A.56.56 0 0 1 19.69 16.31H18.56A.56.56 0 0 1 18 15.75V13.31H16.88V14.81A.56.56 0 0 1 16.31 15.38H15.19A.56.56 0 0 1 14.63 14.81V13.31H11.25Z" fill="#FFF6E0" />

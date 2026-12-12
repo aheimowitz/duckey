@@ -306,19 +306,19 @@ const AutofillStep: React.FC<{ settings: ExtensionSettings; save: SaveFn }> = ({
             {showDetails && (
                 <div className="welcome-group">
                     <ToggleRow
-                        label="Show autofill icon"
+                        label="Show autofill icon in code fields"
                         description="Add the Duckey icon to detected 2FA code fields."
                         checked={settings.showAutofillIcon}
                         onChange={() => save({ showAutofillIcon: !settings.showAutofillIcon })}
                     />
                     <ToggleRow
-                        label="Auto-fill single match"
+                        label="Fill automatically when one code matches"
                         description="Fill by itself when only one code matches."
                         checked={settings.autoFillSingleMatch}
                         onChange={() => save({ autoFillSingleMatch: !settings.autoFillSingleMatch })}
                     />
                     <ToggleRow
-                        label="Auto-submit forms"
+                        label="Submit after filling"
                         description="Submit right after a code is filled."
                         checked={settings.autoSubmit}
                         onChange={() => save({ autoSubmit: !settings.autoSubmit })}
@@ -501,7 +501,7 @@ const UsingStep: React.FC = () => (
         <h3 className="welcome-subheading">Wrong code, or none?</h3>
         <p>
             Duckey matches the site's address to your codes' names. If it picks wrong, add a{" "}
-            <strong>custom mapping</strong> in Settings → Domain Mappings with just the domain, like{" "}
+            site in Settings → <strong>Site matching</strong> with just the domain, like{" "}
             <code>example.com</code> (that covers its subdomains too).
         </p>
 
