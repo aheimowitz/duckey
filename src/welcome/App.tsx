@@ -470,11 +470,11 @@ const DoneStep: React.FC = () => (
                 ))}
             </span>
             <p>
-                If Duckey earns it, a{" "}
+                If Duckey earns it, please{" "}
                 <a href={getReviewUrl()} target="_blank" rel="noopener noreferrer">
-                    store review
-                </a>{" "}
-                helps other Ente users find it.
+                    leave a review
+                </a>
+                . It really helps us out.
             </p>
         </div>
     </>
