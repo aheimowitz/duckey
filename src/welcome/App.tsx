@@ -409,14 +409,17 @@ const UsingStep: React.FC = () => (
         <h1>Three ways to fill a code</h1>
         <div className="welcome-tiles">
             <div className="welcome-tile">
+                <OnPagePreview />
                 <h3>On the page</h3>
                 <p>Duckey adds its icon to 2FA code fields. Click it to pick a code.</p>
             </div>
             <div className="welcome-tile">
+                <ToolbarPreview />
                 <h3>From the toolbar</h3>
                 <p>Search, copy, add and edit codes, or scan a QR code showing on the current page.</p>
             </div>
             <div className="welcome-tile">
+                <RightClickPreview />
                 <h3>Right-click</h3>
                 <p>
                     Field not detected? Right-click it and choose <em>Fill code with Duckey</em>.
@@ -442,6 +445,65 @@ const UsingStep: React.FC = () => (
             Tip: pin Duckey from your browser's extensions menu (the puzzle piece) so it's one click away.
         </p>
     </>
+);
+
+/* Small drawn pictures for "Three ways to fill a code". Built from page
+   styles so they follow light/dark mode and the accent color. */
+
+const PointerIcon: React.FC = () => (
+    <svg className="use-preview-pointer" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M5 3l14 7-6 2-2 6z" fill="var(--text-primary)" stroke="var(--background)" strokeWidth="1.5" strokeLinejoin="round" />
+    </svg>
+);
+
+const OnPagePreview: React.FC = () => (
+    <span className="fill-preview use-preview" aria-hidden="true">
+        <span className="fill-preview-field">
+            <span className="fill-preview-placeholder" />
+            <span className="use-preview-dot-wrap">
+                <span className="fill-preview-dot" />
+                <PointerIcon />
+            </span>
+        </span>
+        <span className="fill-preview-list">
+            <span className="fill-preview-item active" />
+            <span className="fill-preview-item" />
+        </span>
+    </span>
+);
+
+const ToolbarPreview: React.FC = () => (
+    <span className="fill-preview use-preview toolbar" aria-hidden="true">
+        <span className="use-preview-toolbar">
+            <span className="use-preview-address" />
+            <span className="use-preview-toolbar-icon" />
+            <span className="use-preview-toolbar-icon duckey" />
+        </span>
+        <span className="use-preview-popup">
+            {["482 913", "190 274", "735 016"].map((code, i) => (
+                <span key={code} className={`use-preview-popup-row${i === 0 ? " active" : ""}`}>
+                    <span className="use-preview-popup-name" />
+                    <span className="use-preview-popup-code">{code}</span>
+                </span>
+            ))}
+        </span>
+    </span>
+);
+
+const RightClickPreview: React.FC = () => (
+    <span className="fill-preview use-preview right-click" aria-hidden="true">
+        <span className="fill-preview-field">
+            <span className="fill-preview-placeholder" />
+        </span>
+        <span className="use-preview-menu">
+            <span className="use-preview-menu-item" />
+            <span className="use-preview-menu-item" />
+            <span className="use-preview-menu-item active">
+                <span className="fill-preview-dot" />
+                Fill code with Duckey
+            </span>
+        </span>
+    </span>
 );
 
 const DoneStep: React.FC<{ settings: ExtensionSettings | null; authState: AuthState | null }> = ({

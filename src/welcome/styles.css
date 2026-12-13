@@ -225,6 +225,162 @@ button.nav-link {
     border: 1px solid var(--stroke);
 }
 
+/* Pictures in the "Three ways to fill a code" tiles */
+.welcome-tile .use-preview {
+    height: 104px;
+    margin-bottom: 12px;
+    position: relative;
+    overflow: hidden;
+}
+
+.use-preview .fill-preview-field,
+.use-preview .fill-preview-list {
+    width: 76%;
+}
+
+.use-preview-dot-wrap {
+    position: relative;
+    display: flex;
+}
+
+.use-preview-pointer {
+    position: absolute;
+    left: 9px;
+    top: 9px;
+}
+
+/* Toolbar: browser bar with the Duckey icon and its popup open below */
+.use-preview.toolbar {
+    justify-content: flex-start;
+    align-items: stretch;
+    gap: 0;
+}
+
+.use-preview-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 8px;
+    border-bottom: 1px solid var(--stroke);
+    background-color: var(--background-paper);
+}
+
+.use-preview-address {
+    flex: 1;
+    height: 10px;
+    border-radius: 5px;
+    background-color: var(--fill-muted);
+}
+
+.use-preview-toolbar-icon {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    background-color: var(--fill-base);
+}
+
+.use-preview-toolbar-icon.duckey {
+    background-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--background-paper), 0 0 0 3.5px var(--accent);
+}
+
+.use-preview-popup {
+    position: absolute;
+    top: 29px;
+    right: 6px;
+    width: 64%;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 5px;
+    border-radius: 6px;
+    border: 1px solid var(--stroke);
+    background-color: var(--background-paper-2);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+
+.use-preview-popup-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 3px 5px;
+    border-radius: 3px;
+    line-height: 1;
+}
+
+.use-preview-popup-row.active {
+    background-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.use-preview-popup-name {
+    width: 36%;
+    height: 5px;
+    border-radius: 3px;
+    background-color: var(--fill-base);
+}
+
+.use-preview-popup-code {
+    font-family: ui-monospace, monospace;
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+}
+
+/* Right-click: a code field with the context menu open over it */
+.use-preview.right-click {
+    justify-content: flex-start;
+    align-items: flex-start;
+    padding: 14px 0 0 10%;
+}
+
+.use-preview.right-click .fill-preview-field {
+    width: 62%;
+}
+
+.use-preview-menu {
+    position: absolute;
+    top: 40px;
+    left: 30%;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 4px;
+    border-radius: 6px;
+    border: 1px solid var(--stroke);
+    background-color: var(--background-paper-2);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+
+.use-preview-menu-item {
+    width: 110px;
+    height: 10px;
+    border-radius: 3px;
+    background-color: var(--fill-faint);
+}
+
+.use-preview-menu-item.active {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    width: auto;
+    height: auto;
+    padding: 3px 6px 3px 4px;
+    background-color: color-mix(in srgb, var(--accent) 30%, transparent);
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--text-primary);
+    white-space: nowrap;
+}
+
+.use-preview-menu-item.active .fill-preview-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+}
+
 .welcome-card .welcome-tile p {
     font-size: 13px;
     margin-bottom: 0;
