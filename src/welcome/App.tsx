@@ -1,8 +1,8 @@
 /**
  * Getting started guide. Opens after the first login and is linked from the
  * settings page so it can be revisited. Walks the user through setting up
- * appearance, autofill behavior, locking and a PIN, then explains how
- * to fill codes, fix matching, report problems and get help.
+ * Starts by showing how Duckey fills codes, walks through appearance,
+ * autofill behavior, locking and a PIN, and ends with where to get help.
  */
 import React, { useEffect, useRef, useState } from "react";
 import { browser, openOptionsPage, sendMessage } from "@shared/browser";
@@ -24,7 +24,7 @@ const STEPS: StepDef[] = [
     { label: "Appearance", icon: <PaletteIcon /> },
     { label: "Autofill", icon: <ShieldIcon /> },
     { label: "Lock & unlock", icon: <LockIcon /> },
-    { label: "Using Duckey", icon: <CursorIcon /> },
+    { label: "Done", icon: <CheckIcon /> },
 ];
 
 export const App: React.FC = () => {
@@ -126,9 +126,9 @@ export const App: React.FC = () => {
             </nav>
 
             <div className="options-body welcome-body">
-            <main className="welcome-card" key={step}>
-                <div className="welcome-step-icon" aria-hidden="true">
-                    {current.icon}
+            <main className={`welcome-card${isLast ? " is-done" : ""}`} key={step}>
+                <div className={`welcome-step-icon${isLast ? " done" : ""}`} aria-hidden="true">
+                    {isLast ? <DoneBurst /> : current.icon}
                 </div>
                 <p className="welcome-eyebrow">{current.label}</p>
 
@@ -155,7 +155,7 @@ export const App: React.FC = () => {
                     ) : (
                         <Loading />
                     ))}
-                {step === 4 && <UsingStep />}
+                {step === 4 && <DoneStep />}
 
                 {error && <p className="welcome-error">{error}</p>}
 
@@ -189,8 +189,30 @@ const WelcomeStep: React.FC = () => (
     <>
         <h1>Your Ente Auth codes, right in the browser</h1>
         <p className="welcome-lead">
-            Duckey fills your 2FA codes wherever you log in. Let's take a minute to set it up the way you like.
+            Duckey fills your 2FA codes wherever you log in. Here's how, then we'll set it up the way you like.
         </p>
+
+        <h3 className="welcome-subheading">Three ways to fill a code</h3>
+        <div className="welcome-tiles">
+            <div className="welcome-tile">
+                <OnPagePreview />
+                <h3>On the page</h3>
+                <p>Duckey adds its icon to 2FA code fields. Click it to pick a code.</p>
+            </div>
+            <div className="welcome-tile">
+                <ToolbarPreview />
+                <h3>From the toolbar</h3>
+                <p>Search, copy, add and edit codes, or scan a QR code showing on the current page.</p>
+            </div>
+            <div className="welcome-tile">
+                <RightClickPreview />
+                <h3>Right-click</h3>
+                <p>
+                    Field not detected? Right-click it and choose <em>Fill code with Duckey</em>.
+                </p>
+            </div>
+        </div>
+
         <ul className="welcome-points">
             <li>
                 <strong>End-to-end encrypted.</strong> Codes are decrypted only on this device, and your password
@@ -402,47 +424,24 @@ const SecurityStep: React.FC<{
     );
 };
 
-const UsingStep: React.FC = () => (
+const DoneStep: React.FC = () => (
     <>
-        <h1>Three ways to fill a code</h1>
-        <div className="welcome-tiles">
-            <div className="welcome-tile">
-                <OnPagePreview />
-                <h3>On the page</h3>
-                <p>Duckey adds its icon to 2FA code fields. Click it to pick a code.</p>
-            </div>
-            <div className="welcome-tile">
-                <ToolbarPreview />
-                <h3>From the toolbar</h3>
-                <p>Search, copy, add and edit codes, or scan a QR code showing on the current page.</p>
-            </div>
-            <div className="welcome-tile">
-                <RightClickPreview />
-                <h3>Right-click</h3>
-                <p>
-                    Field not detected? Right-click it and choose <em>Fill code with Duckey</em>.
-                </p>
-            </div>
+        <div className="done-header">
+            <h1>You're all set!</h1>
+            <p className="welcome-lead">
+                Head to any site that asks for a 2FA code and Duckey will take it from there.
+            </p>
+            <p className="welcome-fine">
+                Tip: pin Duckey from your browser's extensions menu (the puzzle piece) so it's one click away.
+            </p>
         </div>
 
-        <h3 className="welcome-subheading">Wrong code, or none?</h3>
+        <h3 className="welcome-subheading">Something not working?</h3>
         <p>
-            Duckey matches the site's address to your codes' names. If it picks wrong, add a{" "}
-            site in Settings → <strong>Site matching</strong> with just the domain, like{" "}
-            <code>example.com</code> (that covers its subdomains too).
+            Wrong code, or none? Add the site in Settings → <strong>Site matching</strong>. If a code field
+            misbehaves, right-click it and choose <em>Report a problem with this field</em>: Duckey gathers the
+            details and opens a ready-to-submit GitHub issue.
         </p>
-
-        <div className="welcome-callout report">
-            <strong>Still not working on a site?</strong> Right-click the code field and choose{" "}
-            <em>Report a problem with this field</em>, or right-click the Duckey toolbar icon and choose{" "}
-            <em>Report a problem on this page</em>. Duckey gathers the technical details, you check them, and it
-            opens a ready-to-submit GitHub issue. For anything else, open an issue on GitHub.
-        </div>
-
-        <p className="welcome-fine">
-            Tip: pin Duckey from your browser's extensions menu (the puzzle piece) so it's one click away.
-        </p>
-
         <div className="welcome-links">
             <a className="welcome-button secondary small" href={NEW_ISSUE_URL} target="_blank" rel="noopener noreferrer">
                 Report an issue
@@ -451,6 +450,7 @@ const UsingStep: React.FC = () => (
                 View on GitHub
             </a>
         </div>
+
         <div className="welcome-review">
             <div>
                 <h3>Enjoying Duckey?</h3>
@@ -461,6 +461,18 @@ const UsingStep: React.FC = () => (
             </a>
         </div>
     </>
+);
+
+/** Big check with a small burst of confetti, for the last step. */
+const DoneBurst: React.FC = () => (
+    <span className="done-burst">
+        {Array.from({ length: 10 }, (_, i) => (
+            <span key={i} className="done-confetti" style={{ "--i": i } as React.CSSProperties} />
+        ))}
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M5 12.5l4.5 4.5L19 7.5" />
+        </svg>
+    </span>
 );
 
 /* Small drawn pictures for "Three ways to fill a code". Built from page
@@ -591,10 +603,11 @@ function PaletteIcon(): React.ReactElement {
     );
 }
 
-function CursorIcon(): React.ReactElement {
+function CheckIcon(): React.ReactElement {
     return (
         <Icon>
-            <path d="M5 3l14 7-6 2-2 6z" />
+            <circle cx="12" cy="12" r="9" />
+            <path d="M8 12.5l2.5 2.5L16 9.5" />
         </Icon>
     );
 }

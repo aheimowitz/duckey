@@ -225,6 +225,94 @@ button.nav-link {
     border: 1px solid var(--stroke);
 }
 
+/* Last step: centered, with a check and a small burst of confetti */
+/* The big check says it; the "Done" label would sit under the confetti */
+.welcome-card.is-done .welcome-eyebrow {
+    display: none;
+}
+
+.done-header {
+    text-align: center;
+}
+
+.done-header {
+    margin-bottom: 24px;
+}
+
+.welcome-step-icon.done {
+    width: 72px;
+    height: 72px;
+    margin: 20px auto 36px;
+    border-radius: 50%;
+    background-color: var(--accent);
+    color: #fff;
+}
+
+.done-burst {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.done-burst svg {
+    animation: done-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.done-confetti {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 6px;
+    height: 10px;
+    margin: -5px 0 0 -3px;
+    border-radius: 2px;
+    background-color: var(--accent);
+    transform: rotate(calc(var(--i) * 36deg)) translateY(-54px);
+    animation: done-confetti 0.7s ease-out both;
+    animation-delay: 0.1s;
+}
+
+.done-confetti:nth-child(3n + 1) {
+    background-color: #f7a325;
+}
+
+.done-confetti:nth-child(3n + 2) {
+    background-color: color-mix(in srgb, var(--accent) 55%, #fff);
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+}
+
+@keyframes done-pop {
+    from {
+        transform: scale(0.3);
+        opacity: 0;
+    }
+    to {
+        transform: none;
+        opacity: 1;
+    }
+}
+
+@keyframes done-confetti {
+    from {
+        transform: rotate(calc(var(--i) * 36deg)) translateY(-20px) scale(0.2);
+        opacity: 0;
+    }
+    to {
+        transform: rotate(calc(var(--i) * 36deg)) translateY(-54px);
+        opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .done-burst svg,
+    .done-confetti {
+        animation: none;
+    }
+}
+
 /* Pictures in the "Three ways to fill a code" tiles */
 .welcome-tile .use-preview {
     height: 104px;
@@ -322,6 +410,7 @@ button.nav-link {
 }
 
 .use-preview-popup-code {
+    white-space: nowrap;
     font-family: ui-monospace, monospace;
     font-size: 9px;
     font-weight: 600;
@@ -514,10 +603,6 @@ button.nav-link {
     margin: 4px 0 10px;
 }
 
-.welcome-callout.report {
-    background-color: var(--accent-soft);
-    border-color: color-mix(in srgb, var(--accent) 35%, transparent);
-}
 
 /* PIN setup */
 .welcome-pin {
@@ -621,6 +706,10 @@ button.nav-link {
         display: none;
     }
 
+    .welcome-tiles {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
     .welcome-body {
         padding: 20px 16px 32px;
     }
@@ -631,7 +720,6 @@ button.nav-link {
         padding: 28px 20px 20px;
     }
 
-    .welcome-tiles,
     .welcome-pin-fields {
         grid-template-columns: 1fr;
     }
