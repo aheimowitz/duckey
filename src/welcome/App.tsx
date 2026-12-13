@@ -65,6 +65,12 @@ export const App: React.FC = () => {
         }
     };
 
+    // On narrow windows the steps are a sideways-scrolling row; keep the
+    // current one in view
+    useEffect(() => {
+        document.querySelector(".guide-step.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }, [step]);
+
     const goTo = (i: number) => {
         setStep(i);
         setError(null);
@@ -74,39 +80,53 @@ export const App: React.FC = () => {
     const current = STEPS[step]!;
 
     return (
-        <div className="welcome-page">
-            <header className="welcome-topbar">
-                <div className="welcome-brand">
+        <div className="options-layout welcome-page">
+            <nav className="options-nav" aria-label="Setup steps">
+                <div className="nav-brand">
                     <Logo />
                     <span>Duckey</span>
                 </div>
-                <button className="welcome-text-button" onClick={() => openOptionsPage().catch(console.error)}>
-                    All settings
-                </button>
-            </header>
-
-            <div className="welcome-progress">
-                <div className="welcome-progress-meta">
-                    <span>Set up Duckey</span>
-                    <span>
-                        Step {step + 1} of {STEPS.length}
-                    </span>
-                </div>
-                <div className="welcome-progress-track" role="tablist" aria-label="Setup steps">
+                <p className="guide-progress-label">
+                    Set up Duckey · Step {step + 1} of {STEPS.length}
+                </p>
+                <ol className="nav-items guide-steps">
                     {STEPS.map((s, i) => (
-                        <button
-                            key={s.label}
-                            role="tab"
-                            aria-selected={i === step}
-                            aria-label={s.label}
-                            title={s.label}
-                            className={`welcome-progress-segment${i <= step ? " filled" : ""}`}
-                            onClick={() => goTo(i)}
-                        />
+                        <li key={s.label}>
+                            <button
+                                className={`nav-item guide-step${i === step ? " active" : ""}${i < step ? " done" : ""}`}
+                                aria-current={i === step ? "step" : undefined}
+                                onClick={() => goTo(i)}
+                            >
+                                <span className="guide-step-marker" aria-hidden="true">
+                                    {i < step ? (
+                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                                            <path d="M5 12.5l4.5 4.5L19 7.5" />
+                                        </svg>
+                                    ) : (
+                                        i + 1
+                                    )}
+                                </span>
+                                {s.label}
+                            </button>
+                        </li>
                     ))}
+                </ol>
+                <div className="nav-bottom">
+                    <div className="nav-links">
+                        <button className="nav-link" onClick={() => openOptionsPage().catch(console.error)}>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" />
+                                <circle cx="16" cy="6" r="2" />
+                                <circle cx="10" cy="12" r="2" />
+                                <circle cx="18" cy="18" r="2" />
+                            </svg>
+                            All settings
+                        </button>
+                    </div>
                 </div>
-            </div>
+            </nav>
 
+            <div className="options-body welcome-body">
             <main className="welcome-card" key={step}>
                 <div className="welcome-step-icon" aria-hidden="true">
                     {current.icon}
@@ -160,6 +180,7 @@ export const App: React.FC = () => {
                     )}
                 </footer>
             </main>
+            </div>
         </div>
     );
 };

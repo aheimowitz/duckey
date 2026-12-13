@@ -5,25 +5,77 @@
     --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
     /* Accent for text and icons, nudged toward the text color for contrast */
     --accent-text: color-mix(in srgb, var(--accent) 72%, var(--text-primary));
-    max-width: 760px;
-    margin: 0 auto;
-    padding: 24px 20px 64px;
 }
 
-/* Top bar */
-.welcome-topbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 40px;
+/* Steps sidebar: the settings page's sidebar, with numbered steps */
+.guide-progress-label {
+    padding: 0 12px;
+    font-size: 12px;
+    color: var(--text-faint);
 }
 
-.welcome-brand {
+.guide-steps {
+    list-style: none;
+}
+
+.guide-step {
+    width: 100%;
     display: flex;
     align-items: center;
     gap: 10px;
-    font-size: 15px;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.guide-step-marker {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    border: 1.5px solid var(--fill-base);
+    font-size: 11px;
     font-weight: 600;
+    color: var(--text-faint);
+}
+
+.guide-step.active .guide-step-marker {
+    border-color: var(--accent);
+    background-color: var(--accent);
+    color: #fff;
+}
+
+.guide-step.done .guide-step-marker {
+    border-color: var(--accent);
+    color: var(--accent-text);
+}
+
+.guide-step.done {
+    color: var(--text-primary);
+}
+
+button.nav-link {
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+}
+
+/* Content column */
+.welcome-body {
+    padding: 40px 48px 64px;
+}
+
+.welcome-body .welcome-card {
+    max-width: 760px;
 }
 
 .welcome-text-button {
@@ -39,44 +91,6 @@
 
 .welcome-text-button:hover {
     color: var(--text-primary);
-}
-
-/* Progress */
-.welcome-progress {
-    margin-bottom: 16px;
-}
-
-.welcome-progress-meta {
-    display: flex;
-    justify-content: space-between;
-    font-size: 12px;
-    color: var(--text-faint);
-    margin-bottom: 8px;
-}
-
-.welcome-progress-track {
-    display: flex;
-    gap: 4px;
-}
-
-.welcome-progress-segment {
-    flex: 1;
-    height: 4px;
-    padding: 0;
-    border: none;
-    border-radius: 2px;
-    background-color: var(--fill-muted);
-    cursor: pointer;
-    transition: background-color 0.25s;
-}
-
-.welcome-progress-segment.filled {
-    background-color: var(--accent);
-}
-
-.welcome-progress-segment:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 3px;
 }
 
 /* Card */
@@ -456,6 +470,16 @@
 .welcome-card .welcome-error {
     color: var(--error-red);
     margin: 12px 0 0;
+}
+
+@media (max-width: 760px) {
+    .guide-progress-label {
+        display: none;
+    }
+
+    .welcome-body {
+        padding: 20px 16px 32px;
+    }
 }
 
 @media (max-width: 560px) {
