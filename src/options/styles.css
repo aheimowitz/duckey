@@ -17,6 +17,35 @@ button {
     font-family: inherit;
 }
 
+/* Scroll bars: thin and themed instead of the browser's default grey ones.
+   color-scheme makes anything left native follow light/dark too, and the
+   reserved gutter keeps the centered layout from shifting sideways when
+   switching between short and long sections */
+html {
+    color-scheme: dark;
+    scrollbar-gutter: stable;
+}
+
+html.theme-light {
+    color-scheme: light;
+}
+
+* {
+    scrollbar-width: thin;
+    scrollbar-color: var(--fill-base) transparent;
+}
+
+/* Inner scroll areas show their bar only while hovered, like the popup */
+.builtin-grid,
+.searchable-select-dropdown {
+    scrollbar-color: transparent transparent;
+}
+
+.builtin-grid:hover,
+.searchable-select-dropdown:hover {
+    scrollbar-color: var(--fill-base) transparent;
+}
+
 .visually-hidden {
     position: absolute;
     width: 1px;
@@ -1674,6 +1703,7 @@ button {
     .nav-items {
         flex-direction: row;
         overflow-x: auto;
+        scrollbar-width: none;
         padding: 0 16px 8px;
         border-bottom: 1px solid var(--stroke);
     }
