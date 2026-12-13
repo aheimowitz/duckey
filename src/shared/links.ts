@@ -3,7 +3,7 @@
  */
 import { isFirefox } from "./browser";
 
-export const REPO_URL = "https://github.com/aheimowitz/ente-auth-extension";
+export const REPO_URL = "https://github.com/aheimowitz/duckey";
 export const NEW_ISSUE_URL = `${REPO_URL}/issues/new`;
 
 /**

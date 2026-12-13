@@ -41,7 +41,7 @@ Steps 0–4 below are done, and all three stores are live. What's left: get the 
 4. Download those three zips. These are the files you upload below.
 
 The privacy policy URL that every store asks for is
-`https://github.com/aheimowitz/ente-auth-extension/blob/master/PRIVACY.md`
+`https://github.com/aheimowitz/duckey/blob/master/PRIVACY.md`
 (it works once step 1 is pushed).
 
 ## 2. Chrome Web Store
@@ -199,7 +199,7 @@ FEATURES
 PRIVACY
 Your codes stay end-to-end encrypted and are decrypted only on your device. Duckey has no analytics or tracking, and the only server it talks to is the Ente server you sign in to.
 
-Open source (AGPL-3.0): https://github.com/aheimowitz/ente-auth-extension
+Open source (AGPL-3.0): https://github.com/aheimowitz/duckey
 
 Duckey is an unofficial, community-built extension. It is not made by, affiliated with, or endorsed by Ente Technologies, Inc. You need an Ente Auth account to use it.
 ```
@@ -231,5 +231,5 @@ Test account (Ente Cloud):
 Email: <reviewer account email>
 Password: <reviewer account password>
 
-The extension is open source: https://github.com/aheimowitz/ente-auth-extension
+The extension is open source: https://github.com/aheimowitz/duckey
 ```

@@ -52,8 +52,8 @@ The extension does not include any third-party analytics, advertising or trackin
 
 ## Changes
 
-Changes to this policy are published in this file in the [project repository](https://github.com/aheimowitz/ente-auth-extension/blob/master/PRIVACY.md).
+Changes to this policy are published in this file in the [project repository](https://github.com/aheimowitz/duckey/blob/master/PRIVACY.md).
 
 ## Contact
 
-Open an issue at https://github.com/aheimowitz/ente-auth-extension/issues.
+Open an issue at https://github.com/aheimowitz/duckey/issues.
