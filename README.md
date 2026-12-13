@@ -101,7 +101,7 @@ This rebuilds the extension automatically when you make changes.
 ## Directory Structure
 
 ```
-ente-auth-extension/
+duckey/
 ├── assets/            # Extension icons
 ├── branding/          # Icon source SVGs and large logo
 ├── manifests/         # Browser-specific manifest files
