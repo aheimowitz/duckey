@@ -219,6 +219,10 @@ button.nav-link {
     margin-bottom: 20px;
 }
 
+.welcome-tiles.two {
+    grid-template-columns: repeat(2, 1fr);
+}
+
 .welcome-tile {
     padding: 16px;
     border-radius: 12px;
@@ -233,8 +237,6 @@ button.nav-link {
 
 .done-header {
     text-align: center;
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--stroke);
 }
 
 /* Help sits quietly under the review ask, rather than between it and the
@@ -436,6 +438,76 @@ button.nav-link {
     font-weight: 600;
     letter-spacing: 0.06em;
     color: var(--text-muted);
+}
+
+/* Site matching: three rows, the middle one just added */
+.use-preview.sites {
+    gap: 6px;
+}
+
+.use-preview-site-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 82%;
+    padding: 5px 8px;
+    border-radius: 5px;
+    background-color: var(--fill-faint);
+}
+
+.use-preview-site-row.added {
+    background-color: color-mix(in srgb, var(--accent) 22%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.use-preview-site-name {
+    width: 38%;
+    height: 6px;
+    border-radius: 3px;
+    background-color: var(--fill-base);
+}
+
+.use-preview-site-name.short {
+    width: 28%;
+}
+
+.use-preview-site-domain {
+    width: 38%;
+    font-family: ui-monospace, monospace;
+    font-size: 9px;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+}
+
+.use-preview-site-arrow {
+    font-size: 10px;
+    line-height: 1;
+    color: var(--text-faint);
+}
+
+.use-preview-site-code {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex: 1;
+    height: 6px;
+    border-radius: 3px;
+    background-color: var(--fill-muted);
+}
+
+.use-preview-site-row.added .use-preview-site-code {
+    height: auto;
+    background: none;
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+.use-preview-site-row.added .fill-preview-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
 }
 
 /* Right-click: a code field with the context menu open over it */
@@ -700,7 +772,8 @@ button.nav-link {
         display: none;
     }
 
-    .welcome-tiles {
+    .welcome-tiles,
+    .welcome-tiles.two {
         grid-template-columns: minmax(0, 1fr);
     }
 

@@ -435,11 +435,29 @@ const DoneStep: React.FC = () => (
             </p>
         </div>
 
+        <h3 className="welcome-subheading">If something's off</h3>
+        <div className="welcome-tiles two">
+            <div className="welcome-tile">
+                <SiteMatchPreview />
+                <h3>Wrong code, or none?</h3>
+                <p>
+                    Add the site in Settings → <strong>Site matching</strong> and pick the code it uses.
+                </p>
+            </div>
+            <div className="welcome-tile">
+                <RightClickPreview label="Report a problem with this field" />
+                <h3>Field not working?</h3>
+                <p>
+                    Right-click it and choose <em>Report a problem with this field</em>. Duckey drafts the GitHub
+                    issue for you.
+                </p>
+            </div>
+        </div>
+
         <p className="done-help">
-            Wrong code? Add the site in Settings → <strong>Site matching</strong>. Something not working? Right-click
-            the code field and choose <em>Report a problem with this field</em>, or{" "}
+            Anything else?{" "}
             <a href={NEW_ISSUE_URL} target="_blank" rel="noopener noreferrer">
-                open an issue on GitHub
+                Open an issue on GitHub
             </a>
             .
         </p>
@@ -508,7 +526,31 @@ const ToolbarPreview: React.FC = () => (
     </span>
 );
 
-const RightClickPreview: React.FC = () => (
+/** A Site matching row: a site pointed at the code it uses. */
+const SiteMatchPreview: React.FC = () => (
+    <span className="fill-preview use-preview sites" aria-hidden="true">
+        <span className="use-preview-site-row">
+            <span className="use-preview-site-name" />
+            <span className="use-preview-site-arrow">→</span>
+            <span className="use-preview-site-code" />
+        </span>
+        <span className="use-preview-site-row added">
+            <span className="use-preview-site-domain">example.com</span>
+            <span className="use-preview-site-arrow">→</span>
+            <span className="use-preview-site-code">
+                <span className="fill-preview-dot" />
+                Example
+            </span>
+        </span>
+        <span className="use-preview-site-row">
+            <span className="use-preview-site-name short" />
+            <span className="use-preview-site-arrow">→</span>
+            <span className="use-preview-site-code" />
+        </span>
+    </span>
+);
+
+const RightClickPreview: React.FC<{ label?: string }> = ({ label = "Fill code with Duckey" }) => (
     <span className="fill-preview use-preview right-click" aria-hidden="true">
         <span className="fill-preview-field">
             <span className="fill-preview-placeholder" />
@@ -518,7 +560,7 @@ const RightClickPreview: React.FC = () => (
             <span className="use-preview-menu-item" />
             <span className="use-preview-menu-item active">
                 <span className="fill-preview-dot" />
-                Fill code with Duckey
+                {label}
             </span>
         </span>
     </span>
