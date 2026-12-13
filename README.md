@@ -2,6 +2,8 @@
 
 Duckey is a browser extension that autofills 2FA codes from your [Ente Auth](https://ente.io/auth) vault. (Ente is German for duck.)
 
+Website: [duckey.app](https://duckey.app)
+
 Duckey was previously called **Ente Auth Extension**. It's the same project, renamed for its 1.0 release in the official browser stores. Same interface just new name, icon and colors (but you can switch back to ente purple in the settings if you want!)
 
 <p align="center">

@@ -63,7 +63,8 @@ Chrome blocks every extension, Claude in Chrome included, from reading or contro
    - Screenshots: `store-listing/1-autofill.png` … `5-settings.png`
    - Small promo tile: `store-listing/promo-small-440x280.png`
    - Marquee (optional): `store-listing/promo-marquee-1400x560.png`
-   - Homepage / support URL: the GitHub repo and its Issues page
+   - Homepage URL: `https://duckey.app`
+   - Support URL: the repo's Issues page
 3. **Privacy** tab:
    - Single purpose: see [Single purpose](#single-purpose)
    - One justification per permission: see [Permission justifications](#permission-justifications)
@@ -96,7 +97,8 @@ Because Duckey needs access to all sites, Chrome shows a "Publishing will be del
 3. **Properties**:
    - Category: **Productivity**
    - Privacy policy: **Yes**, with the PRIVACY.md link
-   - Website and support contact: the repo and its Issues page
+   - Website: `https://duckey.app`
+   - Support contact: the repo's Issues page
 4. **Privacy**: the same answers as Chrome's Privacy tab: [Single purpose](#single-purpose), the [Permission justifications](#permission-justifications), no remote code, Personally identifiable information and Authentication information, the PRIVACY.md URL, and the three certifications.
 5. **Store listings** (English):
    - Description: see [Detailed description](#detailed-description). There's no separate short description field.
@@ -126,6 +128,7 @@ The add-on already exists on AMO as **unlisted**, under the ID `ente-auth-extens
    - Category: **Privacy & Security**
    - License: **GNU Affero General Public License v3.0**
    - Privacy policy: paste the text of PRIVACY.md
+   - Homepage: `https://duckey.app`
    - Support site / email: the repo's Issues page
 5. Add the [Reviewer notes](#reviewer-notes) plus the reviewer account, and submit.
 6. Then go to **Edit Product Page → Images**:
@@ -199,6 +202,7 @@ FEATURES
 PRIVACY
 Your codes stay end-to-end encrypted and are decrypted only on your device. Duckey has no analytics or tracking, and the only server it talks to is the Ente server you sign in to.
 
+Website: https://duckey.app
 Open source (AGPL-3.0): https://github.com/aheimowitz/duckey
 
 Duckey is an unofficial, community-built extension. It is not made by, affiliated with, or endorsed by Ente Technologies, Inc. You need an Ente Auth account to use it.
