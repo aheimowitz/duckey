@@ -1,7 +1,7 @@
 /**
- * Accent color picker: a single swatch showing the active accent that opens
- * a popover with the preset accents and a custom color picker
- * (saturation/brightness square, hue slider and hex field).
+ * Accent color chooser: tiles for the preset accents and a Custom tile that
+ * opens a color picker (saturation/brightness square, hue slider and hex
+ * field) in a popover.
  */
 import React, { useEffect, useRef, useState } from "react";
 import { ACCENT_COLORS, resolveAccentColor } from "@shared/useTheme";
@@ -11,12 +11,6 @@ const PRESETS: { value: Exclude<AccentTheme, "custom">; label: string }[] = [
     { value: "duckey", label: "Duckey Green" },
     { value: "ente", label: "Ente Purple" },
 ];
-
-const LABELS: Record<AccentTheme, string> = {
-    duckey: "Duckey Green",
-    ente: "Ente Purple",
-    custom: "Custom",
-};
 
 /**
  * Parse "#abc", "abc", "#aabbcc" or "aabbcc" into lowercase "#aabbcc", or null if invalid.
@@ -176,77 +170,6 @@ interface AccentPickerProps {
     onChange: (accent: AccentTheme, customColor: string) => void;
 }
 
-export const AccentPicker: React.FC<AccentPickerProps> = ({ accent, customColor, onChange }) => {
-    const [open, setOpen] = useState(false);
-    const containerRef = useRef<HTMLDivElement>(null);
-
-    // Close on outside click or Escape
-    useEffect(() => {
-        if (!open) return;
-        const handleClick = (e: MouseEvent) => {
-            if (!containerRef.current?.contains(e.target as Node)) setOpen(false);
-        };
-        const handleKey = (e: KeyboardEvent) => {
-            if (e.key === "Escape") setOpen(false);
-        };
-        document.addEventListener("mousedown", handleClick);
-        document.addEventListener("keydown", handleKey);
-        return () => {
-            document.removeEventListener("mousedown", handleClick);
-            document.removeEventListener("keydown", handleKey);
-        };
-    }, [open]);
-
-    const activeColor = resolveAccentColor(accent, customColor);
-
-    return (
-        <div className="accent-picker" ref={containerRef}>
-            <button
-                type="button"
-                className="accent-swatch selected"
-                style={{ backgroundColor: activeColor }}
-                aria-haspopup="dialog"
-                aria-expanded={open}
-                aria-label={`Accent color: ${LABELS[accent]}`}
-                title={`Accent color: ${LABELS[accent]}`}
-                onClick={() => setOpen((o) => !o)}
-            />
-            {open && (
-                <div className="accent-popover" role="dialog" aria-label="Accent color">
-                    <div className="accent-popover-title">Accent color</div>
-                    {PRESETS.map(({ value, label }) => (
-                        <button
-                            key={value}
-                            type="button"
-                            className={`accent-option ${accent === value ? "active" : ""}`}
-                            aria-pressed={accent === value}
-                            onClick={() => onChange(value, customColor)}
-                        >
-                            <span className="accent-option-swatch" style={{ backgroundColor: ACCENT_COLORS[value] }} />
-                            {label}
-                        </button>
-                    ))}
-                    <div className="accent-divider" />
-                    <button
-                        type="button"
-                        className={`accent-option ${accent === "custom" ? "active" : ""}`}
-                        aria-pressed={accent === "custom"}
-                        aria-expanded={accent === "custom"}
-                        onClick={() => onChange("custom", customColor)}
-                    >
-                        <span className="accent-option-swatch custom" style={{ backgroundColor: customColor }} />
-                        Custom color
-                        <ChevronIcon open={accent === "custom"} />
-                    </button>
-                    {accent === "custom" && (
-                        <ColorPicker color={customColor} onChange={(hex) => onChange("custom", hex)} />
-                    )}
-                </div>
-            )}
-        </div>
-    );
-};
-
 /**
  * Accent chooser for the settings page: one large tile per accent. Choosing
  * Custom (or clicking it again) opens the color picker in a popover anchored
@@ -329,21 +252,3 @@ export const AccentChooser: React.FC<AccentPickerProps> = ({ accent, customColor
         </div>
     );
 };
-
-const ChevronIcon: React.FC<{ open: boolean }> = ({ open }) => (
-    <svg
-        className="accent-option-chevron"
-        width="14"
-        height="14"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-        style={{ transform: open ? "rotate(180deg)" : undefined }}
-    >
-        <polyline points="6 9 12 15 18 9" />
-    </svg>
-);

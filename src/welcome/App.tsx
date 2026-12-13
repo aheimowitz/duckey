@@ -1,27 +1,18 @@
 /**
  * Getting started guide. Opens after the first login and is linked from the
  * settings page so it can be revisited. Walks the user through setting up
- * appearance, autofill behavior, vault locking and a PIN, then explains how
- * to fill codes, fix matching, report problems and get help.
+ * Starts by showing how Duckey fills codes, walks through appearance,
+ * autofill behavior, locking and a PIN, and ends with where to get help.
  */
 import React, { useEffect, useRef, useState } from "react";
 import { browser, openOptionsPage, sendMessage } from "@shared/browser";
-import { applyAccent, applyTheme, getSystemPreference, useTheme } from "@shared/useTheme";
-import { NEW_ISSUE_URL, REPO_URL, getReviewUrl } from "@shared/links";
-import type { AccentTheme, AuthState, ExtensionSettings, ThemeMode, VaultTimeout } from "@shared/types";
-import { AccentPicker } from "../options/AccentPicker";
+import { applyAccent, useTheme } from "@shared/useTheme";
+import { NEW_ISSUE_URL, getReviewUrl } from "@shared/links";
+import type { AccentTheme, AuthState, ExtensionSettings } from "@shared/types";
+import { AccentChooser } from "../options/AccentPicker";
+import { AUTOFILL_QUESTION, AutofillTiles, LET_ME_PICK, LockTiles, ModeTiles } from "../options/controls";
 
 type SaveFn = (changes: Partial<ExtensionSettings>) => void;
-
-const VAULT_TIMEOUT_LABELS: Record<VaultTimeout, string> = {
-    never: "Never",
-    onRestart: "On browser restart",
-    onSystemLock: "On system lock",
-    "5": "After 5 minutes",
-    "15": "After 15 minutes",
-    "60": "After 1 hour",
-    "240": "After 4 hours",
-};
 
 interface StepDef {
     label: string;
@@ -32,16 +23,15 @@ const STEPS: StepDef[] = [
     { label: "Welcome", icon: <KeyIcon /> },
     { label: "Appearance", icon: <PaletteIcon /> },
     { label: "Autofill", icon: <ShieldIcon /> },
-    { label: "Security", icon: <LockIcon /> },
-    { label: "Using Duckey", icon: <CursorIcon /> },
+    { label: "Lock & unlock", icon: <LockIcon /> },
     { label: "Done", icon: <CheckIcon /> },
 ];
 
 export const App: React.FC = () => {
-    useTheme();
 
     const [step, setStep] = useState(0);
     const [settings, setSettings] = useState<ExtensionSettings | null>(null);
+    useTheme(undefined, settings?.theme);
     const [authState, setAuthState] = useState<AuthState | null>(null);
     const [error, setError] = useState<string | null>(null);
 
@@ -74,6 +64,12 @@ export const App: React.FC = () => {
         }
     };
 
+    // On narrow windows the steps are a sideways-scrolling row; keep the
+    // current one in view
+    useEffect(() => {
+        document.querySelector(".guide-step.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }, [step]);
+
     const goTo = (i: number) => {
         setStep(i);
         setError(null);
@@ -83,42 +79,56 @@ export const App: React.FC = () => {
     const current = STEPS[step]!;
 
     return (
-        <div className="welcome-page">
-            <header className="welcome-topbar">
-                <div className="welcome-brand">
+        <div className="options-layout welcome-page">
+            <nav className="options-nav" aria-label="Setup steps">
+                <div className="nav-brand">
                     <Logo />
                     <span>Duckey</span>
                 </div>
-                <button className="welcome-text-button" onClick={() => openOptionsPage().catch(console.error)}>
-                    All settings
-                </button>
-            </header>
-
-            <div className="welcome-progress">
-                <div className="welcome-progress-meta">
-                    <span>Set up Duckey</span>
-                    <span>
-                        Step {step + 1} of {STEPS.length}
-                    </span>
-                </div>
-                <div className="welcome-progress-track" role="tablist" aria-label="Setup steps">
+                <p className="guide-progress-label">
+                    Set up Duckey · Step {step + 1} of {STEPS.length}
+                </p>
+                <ol className="nav-items guide-steps">
                     {STEPS.map((s, i) => (
-                        <button
-                            key={s.label}
-                            role="tab"
-                            aria-selected={i === step}
-                            aria-label={s.label}
-                            title={s.label}
-                            className={`welcome-progress-segment${i <= step ? " filled" : ""}`}
-                            onClick={() => goTo(i)}
-                        />
+                        <li key={s.label}>
+                            <button
+                                className={`nav-item guide-step${i === step ? " active" : ""}${i < step ? " done" : ""}`}
+                                aria-current={i === step ? "step" : undefined}
+                                onClick={() => goTo(i)}
+                            >
+                                <span className="guide-step-marker" aria-hidden="true">
+                                    {i < step ? (
+                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                                            <path d="M5 12.5l4.5 4.5L19 7.5" />
+                                        </svg>
+                                    ) : (
+                                        i + 1
+                                    )}
+                                </span>
+                                {s.label}
+                            </button>
+                        </li>
                     ))}
+                </ol>
+                <div className="nav-bottom">
+                    <div className="nav-links">
+                        <button className="nav-link" onClick={() => openOptionsPage().catch(console.error)}>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" />
+                                <circle cx="16" cy="6" r="2" />
+                                <circle cx="10" cy="12" r="2" />
+                                <circle cx="18" cy="18" r="2" />
+                            </svg>
+                            All settings
+                        </button>
+                    </div>
                 </div>
-            </div>
+            </nav>
 
-            <main className="welcome-card" key={step}>
-                <div className="welcome-step-icon" aria-hidden="true">
-                    {current.icon}
+            <div className="options-body welcome-body">
+            <main className={`welcome-card${isLast ? " is-done" : ""}`} key={step}>
+                <div className={`welcome-step-icon${isLast ? " done" : ""}`} aria-hidden="true">
+                    {isLast ? <DoneBurst /> : current.icon}
                 </div>
                 <p className="welcome-eyebrow">{current.label}</p>
 
@@ -145,8 +155,7 @@ export const App: React.FC = () => {
                     ) : (
                         <Loading />
                     ))}
-                {step === 4 && <UsingStep />}
-                {step === 5 && <DoneStep settings={settings} authState={authState} />}
+                {step === 4 && <DoneStep />}
 
                 {error && <p className="welcome-error">{error}</p>}
 
@@ -169,6 +178,7 @@ export const App: React.FC = () => {
                     )}
                 </footer>
             </main>
+            </div>
         </div>
     );
 };
@@ -179,8 +189,30 @@ const WelcomeStep: React.FC = () => (
     <>
         <h1>Your Ente Auth codes, right in the browser</h1>
         <p className="welcome-lead">
-            Duckey fills your 2FA codes wherever you log in. Let's take a minute to set it up the way you like.
+            Duckey fills your 2FA codes wherever you log in. Here's how, then we'll set it up the way you like.
         </p>
+
+        <h3 className="welcome-subheading">Three ways to fill a code</h3>
+        <div className="welcome-tiles">
+            <div className="welcome-tile">
+                <OnPagePreview />
+                <h3>On the page</h3>
+                <p>Duckey adds its icon to 2FA code fields. Click it to pick a code.</p>
+            </div>
+            <div className="welcome-tile">
+                <ToolbarPreview />
+                <h3>From the toolbar</h3>
+                <p>Search, copy, add and edit codes, or scan a QR code showing on the current page.</p>
+            </div>
+            <div className="welcome-tile">
+                <RightClickPreview />
+                <h3>Right-click</h3>
+                <p>
+                    Field not detected? Right-click it and choose <em>Fill code with Duckey</em>.
+                </p>
+            </div>
+        </div>
+
         <ul className="welcome-points">
             <li>
                 <strong>End-to-end encrypted.</strong> Codes are decrypted only on this device, and your password
@@ -192,8 +224,7 @@ const WelcomeStep: React.FC = () => (
             </li>
         </ul>
         <p className="welcome-fine">
-            Everything here can be changed later in Settings. Duckey is an independent, open-source project, not
-            made by Ente.
+            Everything here can be changed later in Settings. Duckey is an independent, open-source project.
         </p>
     </>
 );
@@ -205,10 +236,6 @@ const AppearanceStep: React.FC<{
 }> = ({ settings, save, setLocal }) => {
     const accentTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-    const setTheme = (theme: ThemeMode) => {
-        applyTheme(theme === "system" ? getSystemPreference() : theme);
-        save({ theme });
-    };
     const setAccent = (accentTheme: AccentTheme, accentCustomColor: string) => {
         // Apply live, save once the user pauses (the color picker fires
         // continuously while dragging)
@@ -221,113 +248,51 @@ const AppearanceStep: React.FC<{
     return (
         <>
             <h1>Make it yours</h1>
-            <p className="welcome-lead">Pick a theme and an accent color. You'll see them change right here.</p>
-            <div className="welcome-group">
-                <div className="welcome-row">
-                    <div className="welcome-row-text">
-                        <label>Theme</label>
-                        <span>System follows your device setting</span>
-                    </div>
-                    <div className="welcome-segmented" role="radiogroup" aria-label="Theme">
-                        {(["system", "light", "dark"] as ThemeMode[]).map((t) => (
-                            <button
-                                key={t}
-                                role="radio"
-                                aria-checked={settings.theme === t}
-                                className={settings.theme === t ? "selected" : ""}
-                                onClick={() => setTheme(t)}
-                            >
-                                {t[0]!.toUpperCase() + t.slice(1)}
-                            </button>
-                        ))}
-                    </div>
-                </div>
-                <div className="welcome-row">
-                    <div className="welcome-row-text">
-                        <label>Accent color</label>
-                        <span>Duckey Green, Ente Purple, or your own</span>
-                    </div>
-                    <AccentPicker
-                        accent={settings.accentTheme}
-                        customColor={settings.accentCustomColor}
-                        onChange={setAccent}
-                    />
-                </div>
-            </div>
+            <p className="welcome-lead">Pick a mode and an accent color. You'll see them change right here.</p>
+            <h3 className="welcome-subheading">Mode</h3>
+            <ModeTiles value={settings.theme} onChange={(theme) => save({ theme })} />
+            <h3 className="welcome-subheading">Accent color</h3>
+            <AccentChooser accent={settings.accentTheme} customColor={settings.accentCustomColor} onChange={setAccent} />
         </>
     );
 };
 
-type AutofillMode = "fast" | "careful" | "custom";
+const AutofillStep: React.FC<{ settings: ExtensionSettings; save: SaveFn }> = ({ settings, save }) => (
+    <>
+        <h1>How hands-off should autofill be?</h1>
+        <p className="welcome-lead">
+            Duckey can fill and submit codes on its own, or let you check each one first.
+        </p>
 
-const getAutofillMode = (s: ExtensionSettings): AutofillMode => {
-    if (s.autoFillSingleMatch && s.autoSubmit) return "fast";
-    if (!s.autoFillSingleMatch && !s.autoSubmit) return "careful";
-    return "custom";
-};
+        <h3 className="welcome-subheading">{AUTOFILL_QUESTION}</h3>
+        <AutofillTiles
+            fillForMe={settings.autoFillSingleMatch}
+            onChange={(fillForMe) => save({ autoFillSingleMatch: fillForMe })}
+        />
 
-const AutofillStep: React.FC<{ settings: ExtensionSettings; save: SaveFn }> = ({ settings, save }) => {
-    const mode = getAutofillMode(settings);
-    const [showDetails, setShowDetails] = useState(mode === "custom");
+        <div className="welcome-group">
+            <ToggleRow
+                label="Submit after filling"
+                description="Signs you in without a final click, whether Duckey fills the code or you pick it. Turn off to check the site first."
+                checked={settings.autoSubmit}
+                onChange={() => save({ autoSubmit: !settings.autoSubmit })}
+            />
+            <ToggleRow
+                label="Show autofill icon in code fields"
+                description="Click it to pick a code."
+                checked={settings.showAutofillIcon}
+                onChange={() => save({ showAutofillIcon: !settings.showAutofillIcon })}
+            />
+        </div>
 
-    return (
-        <>
-            <h1>How hands-off should autofill be?</h1>
-            <p className="welcome-lead">
-                Duckey can fill and submit codes on its own, or let you check each one first.
-            </p>
-
-            <div className="welcome-choices" role="radiogroup" aria-label="Autofill mode">
-                <ChoiceCard
-                    selected={mode === "fast"}
-                    title="Fast"
-                    badge="Default"
-                    description="When exactly one code matches, fill it and submit the form automatically."
-                    onSelect={() => save({ autoFillSingleMatch: true, autoSubmit: true })}
-                />
-                <ChoiceCard
-                    selected={mode === "careful"}
-                    title="Careful"
-                    description="Show the matching codes so you pick one, then press the site's button yourself."
-                    onSelect={() => save({ autoFillSingleMatch: false, autoSubmit: false })}
-                />
-            </div>
-
-            <div className="welcome-callout">
-                Matching goes by the site's name, so a look-alike phishing site can match too. A code lasts about
-                30 seconds and is useless without your password, but a phishing page that already has your password
-                could use it. <strong>Careful</strong> gives you a chance to check the address first.
-            </div>
-
-            <button className="welcome-disclosure" onClick={() => setShowDetails(!showDetails)} aria-expanded={showDetails}>
-                <span className={`welcome-chevron${showDetails ? " open" : ""}`}>›</span>
-                Fine-tune{mode === "custom" ? " (custom settings)" : ""}
-            </button>
-            {showDetails && (
-                <div className="welcome-group">
-                    <ToggleRow
-                        label="Show autofill icon in code fields"
-                        description="Add the Duckey icon to detected 2FA code fields."
-                        checked={settings.showAutofillIcon}
-                        onChange={() => save({ showAutofillIcon: !settings.showAutofillIcon })}
-                    />
-                    <ToggleRow
-                        label="Fill automatically when one code matches"
-                        description="Fill by itself when only one code matches."
-                        checked={settings.autoFillSingleMatch}
-                        onChange={() => save({ autoFillSingleMatch: !settings.autoFillSingleMatch })}
-                    />
-                    <ToggleRow
-                        label="Submit after filling"
-                        description="Submit right after a code is filled."
-                        checked={settings.autoSubmit}
-                        onChange={() => save({ autoSubmit: !settings.autoSubmit })}
-                    />
-                </div>
-            )}
-        </>
-    );
-};
+        <div className="welcome-callout">
+            Matching goes by the site's name, so a look-alike phishing site can match too. A code lasts about 30
+            seconds and is useless without your password, but a phishing page that already has your password could
+            use it. <strong>{LET_ME_PICK}</strong> with <strong>Submit after filling</strong> off gives you a chance
+            to check the address first.
+        </div>
+    </>
+);
 
 const SecurityStep: React.FC<{
     settings: ExtensionSettings;
@@ -380,39 +345,19 @@ const SecurityStep: React.FC<{
         <>
             <h1>Lock it down</h1>
             <p className="welcome-lead">
-                A locked vault can't show or fill codes until you unlock it. Choose when it locks, and set a PIN so
-                unlocking is quick.
+                While Duckey is locked it can't show or fill codes. Choose when it locks, and set a PIN so unlocking
+                is quick. Your Ente password always works.
             </p>
 
-            <div className="welcome-group">
-                <div className="welcome-row">
-                    <div className="welcome-row-text">
-                        <label htmlFor="welcome-vault-timeout">Lock automatically</label>
-                        <span>You can always lock it from the popup</span>
-                    </div>
-                    <select
-                        id="welcome-vault-timeout"
-                        className="select-input"
-                        value={settings.vaultTimeout}
-                        onChange={(e) => save({ vaultTimeout: e.target.value as VaultTimeout })}
-                    >
-                        {(Object.keys(VAULT_TIMEOUT_LABELS) as VaultTimeout[]).map((v) => (
-                            <option key={v} value={v}>
-                                {VAULT_TIMEOUT_LABELS[v]}
-                            </option>
-                        ))}
-                    </select>
-                </div>
-            </div>
+            <h3 className="welcome-subheading">Lock automatically</h3>
+
+            <LockTiles value={settings.vaultTimeout} onChange={(vaultTimeout) => save({ vaultTimeout })} />
 
             <div className="welcome-pin">
                 <div className="welcome-pin-header">
                     <div className="welcome-row-text">
                         <label>Unlock with a PIN</label>
-                        <span>
-                            Instead of your full Ente password. The PIN stays on this device, and your password always
-                            works too.
-                        </span>
+                        <span>4–8 digits instead of your Ente password. Stored only on this device, never sent to Ente.</span>
                     </div>
                     {hasPIN && !editing && <span className="welcome-badge">PIN set</span>}
                 </div>
@@ -454,7 +399,7 @@ const SecurityStep: React.FC<{
                                 checked={lockOnRestart}
                                 onChange={(e) => setLockOnRestart(e.target.checked)}
                             />
-                            <span>Ask for my password after a browser restart (recommended)</span>
+                            <span>Ask for your Ente password after a browser restart (recommended)</span>
                         </label>
                         {pinError && <p className="welcome-error">{pinError}</p>}
                         <div className="welcome-pin-actions">
@@ -478,115 +423,156 @@ const SecurityStep: React.FC<{
     );
 };
 
-const UsingStep: React.FC = () => (
+const DoneStep: React.FC = () => (
     <>
-        <h1>Three ways to fill a code</h1>
-        <div className="welcome-tiles">
+        <div className="done-header">
+            <h1>You're all set!</h1>
+            <p className="welcome-lead">
+                Head to any site that asks for a 2FA code and Duckey will take it from there.
+            </p>
+            <p className="welcome-fine">
+                Tip: pin Duckey from your browser's extensions menu (the puzzle piece) so it's one click away.
+            </p>
+        </div>
+
+        <h3 className="welcome-subheading">If something's off</h3>
+        <div className="welcome-tiles two">
             <div className="welcome-tile">
-                <h3>On the page</h3>
-                <p>Duckey adds its icon to 2FA code fields. Click it to pick a code.</p>
-            </div>
-            <div className="welcome-tile">
-                <h3>From the toolbar</h3>
-                <p>Search, copy, add and edit codes, or scan a QR code showing on the current page.</p>
-            </div>
-            <div className="welcome-tile">
-                <h3>Right-click</h3>
+                <SiteMatchPreview />
+                <h3>Wrong code, or none?</h3>
                 <p>
-                    Field not detected? Right-click it and choose <em>Fill code with Duckey</em>.
+                    Add the site in Settings → <strong>Site matching</strong> and pick the code it uses.
+                </p>
+            </div>
+            <div className="welcome-tile">
+                <RightClickPreview label="Report a problem with this field" />
+                <h3>Field not working?</h3>
+                <p>
+                    Right-click it and choose <em>Report a problem with this field</em>. Duckey drafts the GitHub
+                    issue for you.
                 </p>
             </div>
         </div>
 
-        <h3 className="welcome-subheading">Wrong code, or none?</h3>
-        <p>
-            Duckey matches the site's address to your codes' names. If it picks wrong, add a{" "}
-            site in Settings → <strong>Site matching</strong> with just the domain, like{" "}
-            <code>example.com</code> (that covers its subdomains too).
+        <p className="done-help">
+            Anything else?{" "}
+            <a href={NEW_ISSUE_URL} target="_blank" rel="noopener noreferrer">
+                Open an issue on GitHub
+            </a>
+            .
         </p>
-
-        <div className="welcome-callout report">
-            <strong>Still not working on a site?</strong> Right-click the code field and choose{" "}
-            <em>Report a problem with this field</em>, or right-click the Duckey toolbar icon and choose{" "}
-            <em>Report a problem on this page</em>. Duckey gathers the technical details, you check them, and it
-            opens a ready-to-submit GitHub issue.
+        <div className="done-review">
+            <span className="done-stars" aria-hidden="true">
+                {Array.from({ length: 5 }, (_, i) => (
+                    <svg key={i} width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2.8l2.83 5.73 6.32.92-4.57 4.46 1.08 6.3L12 17.24l-5.66 2.97 1.08-6.3L2.85 9.45l6.32-.92L12 2.8z" />
+                    </svg>
+                ))}
+            </span>
+            <p>
+                If Duckey earns it, please{" "}
+                <a href={getReviewUrl()} target="_blank" rel="noopener noreferrer">
+                    leave a review
+                </a>
+                . It really helps us out.
+            </p>
         </div>
-
-        <p className="welcome-fine">
-            Tip: pin Duckey from your browser's extensions menu (the puzzle piece) so it's one click away.
-        </p>
     </>
 );
 
-const DoneStep: React.FC<{ settings: ExtensionSettings | null; authState: AuthState | null }> = ({
-    settings,
-    authState,
-}) => {
-    const mode = settings ? getAutofillMode(settings) : null;
-    return (
-        <>
-            <h1>You're all set</h1>
-            {settings && (
-                <div className="welcome-group">
-                    <div className="welcome-row">
-                        <span className="welcome-summary-label">Autofill</span>
-                        <span>{mode === "fast" ? "Fast" : mode === "careful" ? "Careful" : "Custom"}</span>
-                    </div>
-                    <div className="welcome-row">
-                        <span className="welcome-summary-label">Vault locks</span>
-                        <span>{VAULT_TIMEOUT_LABELS[settings.vaultTimeout]}</span>
-                    </div>
-                    <div className="welcome-row">
-                        <span className="welcome-summary-label">PIN unlock</span>
-                        <span>{authState?.hasPIN ? "On" : "Off"}</span>
-                    </div>
-                </div>
-            )}
-            <p>
-                If a site doesn't work, the quickest way to report it is to right-click the field and choose{" "}
-                <em>Report a problem with this field</em>. For anything else, open an issue on GitHub.
-            </p>
-            <div className="welcome-links">
-                <a className="welcome-button secondary small" href={NEW_ISSUE_URL} target="_blank" rel="noopener noreferrer">
-                    Report an issue
-                </a>
-                <a className="welcome-button secondary small" href={REPO_URL} target="_blank" rel="noopener noreferrer">
-                    View on GitHub
-                </a>
-            </div>
-            <div className="welcome-review">
-                <div>
-                    <h3>Enjoying Duckey?</h3>
-                    <p>A quick store review helps a small project and helps other Ente users find it.</p>
-                </div>
-                <a className="welcome-button" href={getReviewUrl()} target="_blank" rel="noopener noreferrer">
-                    Leave a review
-                </a>
-            </div>
-        </>
-    );
-};
+/** Big check with a small burst of confetti, for the last step. */
+const DoneBurst: React.FC = () => (
+    <span className="done-burst">
+        {Array.from({ length: 10 }, (_, i) => (
+            <span key={i} className="done-confetti" style={{ "--i": i } as React.CSSProperties} />
+        ))}
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M5 12.5l4.5 4.5L19 7.5" />
+        </svg>
+    </span>
+);
 
-const ChoiceCard: React.FC<{
-    selected: boolean;
-    title: string;
-    badge?: string;
-    description: string;
-    onSelect: () => void;
-}> = ({ selected, title, badge, description, onSelect }) => (
-    <button
-        role="radio"
-        aria-checked={selected}
-        className={`welcome-choice${selected ? " selected" : ""}`}
-        onClick={onSelect}
-    >
-        <span className="welcome-choice-title">
-            <span className="welcome-radio" aria-hidden="true" />
-            {title}
-            {badge && <span className="welcome-choice-badge">{badge}</span>}
+/* Small drawn pictures for "Three ways to fill a code". Built from page
+   styles so they follow light/dark mode and the accent color. */
+
+const PointerIcon: React.FC = () => (
+    <svg className="use-preview-pointer" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M5 3l14 7-6 2-2 6z" fill="var(--text-primary)" stroke="var(--background)" strokeWidth="1.5" strokeLinejoin="round" />
+    </svg>
+);
+
+const OnPagePreview: React.FC = () => (
+    <span className="fill-preview use-preview" aria-hidden="true">
+        <span className="fill-preview-field">
+            <span className="fill-preview-placeholder" />
+            <span className="use-preview-dot-wrap">
+                <span className="fill-preview-dot" />
+                <PointerIcon />
+            </span>
         </span>
-        <span className="welcome-choice-text">{description}</span>
-    </button>
+        <span className="fill-preview-list">
+            <span className="fill-preview-item active" />
+            <span className="fill-preview-item" />
+        </span>
+    </span>
+);
+
+const ToolbarPreview: React.FC = () => (
+    <span className="fill-preview use-preview toolbar" aria-hidden="true">
+        <span className="use-preview-toolbar">
+            <span className="use-preview-address" />
+            <span className="use-preview-toolbar-icon" />
+            <span className="use-preview-toolbar-icon duckey" />
+        </span>
+        <span className="use-preview-popup">
+            {["482 913", "190 274", "735 016"].map((code, i) => (
+                <span key={code} className={`use-preview-popup-row${i === 0 ? " active" : ""}`}>
+                    <span className="use-preview-popup-name" />
+                    <span className="use-preview-popup-code">{code}</span>
+                </span>
+            ))}
+        </span>
+    </span>
+);
+
+/** A Site matching row: a site pointed at the code it uses. */
+const SiteMatchPreview: React.FC = () => (
+    <span className="fill-preview use-preview sites" aria-hidden="true">
+        <span className="use-preview-site-row">
+            <span className="use-preview-site-name" />
+            <span className="use-preview-site-arrow">→</span>
+            <span className="use-preview-site-code" />
+        </span>
+        <span className="use-preview-site-row added">
+            <span className="use-preview-site-domain">example.com</span>
+            <span className="use-preview-site-arrow">→</span>
+            <span className="use-preview-site-code">
+                <span className="fill-preview-dot" />
+                Example
+            </span>
+        </span>
+        <span className="use-preview-site-row">
+            <span className="use-preview-site-name short" />
+            <span className="use-preview-site-arrow">→</span>
+            <span className="use-preview-site-code" />
+        </span>
+    </span>
+);
+
+const RightClickPreview: React.FC<{ label?: string }> = ({ label = "Fill code with Duckey" }) => (
+    <span className="fill-preview use-preview right-click" aria-hidden="true">
+        <span className="fill-preview-field">
+            <span className="fill-preview-placeholder" />
+        </span>
+        <span className="use-preview-menu">
+            <span className="use-preview-menu-item" />
+            <span className="use-preview-menu-item" />
+            <span className="use-preview-menu-item active">
+                <span className="fill-preview-dot" />
+                {label}
+            </span>
+        </span>
+    </span>
 );
 
 const ToggleRow: React.FC<{
@@ -658,10 +644,11 @@ function PaletteIcon(): React.ReactElement {
     );
 }
 
-function CursorIcon(): React.ReactElement {
+function CheckIcon(): React.ReactElement {
     return (
         <Icon>
-            <path d="M5 3l14 7-6 2-2 6z" />
+            <circle cx="12" cy="12" r="9" />
+            <path d="M8 12.5l2.5 2.5L16 9.5" />
         </Icon>
     );
 }
@@ -680,15 +667,6 @@ function LockIcon(): React.ReactElement {
         <Icon>
             <rect x="5" y="11" width="14" height="10" rx="2" />
             <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-        </Icon>
-    );
-}
-
-function CheckIcon(): React.ReactElement {
-    return (
-        <Icon>
-            <circle cx="12" cy="12" r="9" />
-            <path d="M8 12.5l2.5 2.5L16 9.5" />
         </Icon>
     );
 }

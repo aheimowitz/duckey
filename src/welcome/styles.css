@@ -5,25 +5,77 @@
     --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
     /* Accent for text and icons, nudged toward the text color for contrast */
     --accent-text: color-mix(in srgb, var(--accent) 72%, var(--text-primary));
-    max-width: 620px;
-    margin: 0 auto;
-    padding: 24px 20px 64px;
 }
 
-/* Top bar */
-.welcome-topbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 40px;
+/* Steps sidebar: the settings page's sidebar, with numbered steps */
+.guide-progress-label {
+    padding: 0 12px;
+    font-size: 12px;
+    color: var(--text-faint);
 }
 
-.welcome-brand {
+.guide-steps {
+    list-style: none;
+}
+
+.guide-step {
+    width: 100%;
     display: flex;
     align-items: center;
     gap: 10px;
-    font-size: 15px;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.guide-step-marker {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    border: 1.5px solid var(--fill-base);
+    font-size: 11px;
     font-weight: 600;
+    color: var(--text-faint);
+}
+
+.guide-step.active .guide-step-marker {
+    border-color: var(--accent);
+    background-color: var(--accent);
+    color: #fff;
+}
+
+.guide-step.done .guide-step-marker {
+    border-color: var(--accent);
+    color: var(--accent-text);
+}
+
+.guide-step.done {
+    color: var(--text-primary);
+}
+
+button.nav-link {
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+}
+
+/* Content column */
+.welcome-body {
+    padding: 40px 48px 64px;
+}
+
+.welcome-body .welcome-card {
+    max-width: 760px;
 }
 
 .welcome-text-button {
@@ -39,44 +91,6 @@
 
 .welcome-text-button:hover {
     color: var(--text-primary);
-}
-
-/* Progress */
-.welcome-progress {
-    margin-bottom: 16px;
-}
-
-.welcome-progress-meta {
-    display: flex;
-    justify-content: space-between;
-    font-size: 12px;
-    color: var(--text-faint);
-    margin-bottom: 8px;
-}
-
-.welcome-progress-track {
-    display: flex;
-    gap: 4px;
-}
-
-.welcome-progress-segment {
-    flex: 1;
-    height: 4px;
-    padding: 0;
-    border: none;
-    border-radius: 2px;
-    background-color: var(--fill-muted);
-    cursor: pointer;
-    transition: background-color 0.25s;
-}
-
-.welcome-progress-segment.filled {
-    background-color: var(--accent);
-}
-
-.welcome-progress-segment:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 3px;
 }
 
 /* Card */
@@ -205,10 +219,369 @@
     margin-bottom: 20px;
 }
 
+.welcome-tiles.two {
+    grid-template-columns: repeat(2, 1fr);
+}
+
 .welcome-tile {
     padding: 16px;
     border-radius: 12px;
     border: 1px solid var(--stroke);
+}
+
+/* Last step: centered, with a check and a small burst of confetti */
+/* The big check says it; the "Done" label would sit under the confetti */
+.welcome-card.is-done .welcome-eyebrow {
+    display: none;
+}
+
+.done-header {
+    text-align: center;
+}
+
+/* Help sits quietly under the review ask, rather than between it and the
+   celebration */
+.welcome-card .done-help {
+    margin: 0 0 8px;
+    font-size: 13px;
+    color: var(--text-faint);
+    text-align: center;
+}
+
+.done-help strong,
+.done-help em {
+    color: var(--text-muted);
+}
+
+.done-help a,
+.done-review a {
+    color: var(--accent-text);
+}
+
+/* The review ask stands apart from the help: its own block, a few stars */
+.done-review {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid var(--stroke);
+    text-align: center;
+}
+
+.done-stars {
+    display: inline-flex;
+    gap: 3px;
+    margin-bottom: 6px;
+    color: #f7a325;
+}
+
+.welcome-card .done-review p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.done-header {
+    margin-bottom: 24px;
+}
+
+.welcome-step-icon.done {
+    width: 72px;
+    height: 72px;
+    margin: 20px auto 36px;
+    border-radius: 50%;
+    background-color: var(--accent);
+    color: #fff;
+}
+
+.done-burst {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.done-burst svg {
+    animation: done-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.done-confetti {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 6px;
+    height: 10px;
+    margin: -5px 0 0 -3px;
+    border-radius: 2px;
+    background-color: var(--accent);
+    transform: rotate(calc(var(--i) * 36deg)) translateY(-54px);
+    animation: done-confetti 0.7s ease-out both;
+    animation-delay: 0.1s;
+}
+
+.done-confetti:nth-child(3n + 1) {
+    background-color: #f7a325;
+}
+
+.done-confetti:nth-child(3n + 2) {
+    background-color: color-mix(in srgb, var(--accent) 55%, #fff);
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+}
+
+@keyframes done-pop {
+    from {
+        transform: scale(0.3);
+        opacity: 0;
+    }
+    to {
+        transform: none;
+        opacity: 1;
+    }
+}
+
+@keyframes done-confetti {
+    from {
+        transform: rotate(calc(var(--i) * 36deg)) translateY(-20px) scale(0.2);
+        opacity: 0;
+    }
+    to {
+        transform: rotate(calc(var(--i) * 36deg)) translateY(-54px);
+        opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .done-burst svg,
+    .done-confetti {
+        animation: none;
+    }
+}
+
+/* Pictures in the "Three ways to fill a code" tiles */
+.welcome-tile .use-preview {
+    height: 104px;
+    margin-bottom: 12px;
+    position: relative;
+    overflow: hidden;
+}
+
+.use-preview .fill-preview-field,
+.use-preview .fill-preview-list {
+    width: 76%;
+}
+
+.use-preview-dot-wrap {
+    position: relative;
+    display: flex;
+}
+
+.use-preview-pointer {
+    position: absolute;
+    left: 9px;
+    top: 9px;
+}
+
+/* Toolbar: browser bar with the Duckey icon and its popup open below */
+.use-preview.toolbar {
+    justify-content: flex-start;
+    align-items: stretch;
+    gap: 0;
+}
+
+.use-preview-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 8px;
+    border-bottom: 1px solid var(--stroke);
+    background-color: var(--background-paper);
+}
+
+.use-preview-address {
+    flex: 1;
+    height: 10px;
+    border-radius: 5px;
+    background-color: var(--fill-muted);
+}
+
+.use-preview-toolbar-icon {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    background-color: var(--fill-base);
+}
+
+.use-preview-toolbar-icon.duckey {
+    background-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--background-paper), 0 0 0 3.5px var(--accent);
+}
+
+.use-preview-popup {
+    position: absolute;
+    top: 29px;
+    right: 6px;
+    width: 64%;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 5px;
+    border-radius: 6px;
+    border: 1px solid var(--stroke);
+    background-color: var(--background-paper-2);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+
+.use-preview-popup-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 3px 5px;
+    border-radius: 3px;
+    line-height: 1;
+}
+
+.use-preview-popup-row.active {
+    background-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.use-preview-popup-name {
+    width: 36%;
+    height: 5px;
+    border-radius: 3px;
+    background-color: var(--fill-base);
+}
+
+.use-preview-popup-code {
+    white-space: nowrap;
+    font-family: ui-monospace, monospace;
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+}
+
+/* Site matching: three rows, the middle one just added */
+.use-preview.sites {
+    gap: 6px;
+}
+
+.use-preview-site-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 82%;
+    padding: 5px 8px;
+    border-radius: 5px;
+    background-color: var(--fill-faint);
+}
+
+.use-preview-site-row.added {
+    background-color: color-mix(in srgb, var(--accent) 22%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.use-preview-site-name {
+    width: 38%;
+    height: 6px;
+    border-radius: 3px;
+    background-color: var(--fill-base);
+}
+
+.use-preview-site-name.short {
+    width: 28%;
+}
+
+.use-preview-site-domain {
+    width: 38%;
+    font-family: ui-monospace, monospace;
+    font-size: 9px;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+}
+
+.use-preview-site-arrow {
+    font-size: 10px;
+    line-height: 1;
+    color: var(--text-faint);
+}
+
+.use-preview-site-code {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex: 1;
+    height: 6px;
+    border-radius: 3px;
+    background-color: var(--fill-muted);
+}
+
+.use-preview-site-row.added .use-preview-site-code {
+    height: auto;
+    background: none;
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+.use-preview-site-row.added .fill-preview-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+}
+
+/* Right-click: a code field with the context menu open over it */
+.use-preview.right-click {
+    justify-content: flex-start;
+    align-items: flex-start;
+    padding: 14px 0 0 10%;
+}
+
+.use-preview.right-click .fill-preview-field {
+    width: 62%;
+}
+
+.use-preview-menu {
+    position: absolute;
+    top: 40px;
+    left: 30%;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 4px;
+    border-radius: 6px;
+    border: 1px solid var(--stroke);
+    background-color: var(--background-paper-2);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+
+.use-preview-menu-item {
+    width: 110px;
+    height: 10px;
+    border-radius: 3px;
+    background-color: var(--fill-faint);
+}
+
+.use-preview-menu-item.active {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    width: auto;
+    height: auto;
+    padding: 3px 6px 3px 4px;
+    background-color: color-mix(in srgb, var(--accent) 30%, transparent);
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--text-primary);
+    white-space: nowrap;
+}
+
+.use-preview-menu-item.active .fill-preview-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
 }
 
 .welcome-card .welcome-tile p {
@@ -304,168 +677,20 @@
     background-color: var(--fill-faint);
 }
 
-.welcome-links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+/* Settings tiles (shared with the settings page) sit straight on the card */
+.welcome-card .mode-tiles,
+.welcome-card .choice-tiles,
+.welcome-card .lock-tiles,
+.welcome-card .accent-chooser {
+    padding: 0;
     margin-bottom: 20px;
-}
-
-.welcome-review {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    padding: 18px 20px;
-    border-radius: 12px;
-    background-color: var(--accent-soft);
-}
-
-.welcome-card .welcome-review p {
-    font-size: 13px;
-    margin-bottom: 0;
-}
-
-.welcome-review .welcome-button {
-    margin-left: auto;
-    flex-shrink: 0;
-}
-
-/* Segmented control */
-.welcome-segmented {
-    display: inline-flex;
-    flex-shrink: 0;
-    padding: 3px;
-    gap: 2px;
-    border-radius: 9px;
-    background-color: var(--fill-faint);
-    border: 1px solid var(--stroke);
-}
-
-.welcome-segmented button {
-    padding: 6px 12px;
-    border: none;
-    border-radius: 6px;
-    background: none;
-    font: inherit;
-    font-size: 13px;
-    color: var(--text-muted);
-    cursor: pointer;
-}
-
-.welcome-segmented button.selected {
-    background-color: var(--background-paper);
-    color: var(--text-primary);
-    font-weight: 600;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15), 0 0 0 1px var(--stroke);
-}
-
-/* Choice cards */
-.welcome-choices {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-    margin-bottom: 16px;
-}
-
-.welcome-choice {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 16px;
-    text-align: left;
-    font: inherit;
-    color: inherit;
-    background-color: transparent;
-    border: 1px solid var(--stroke);
-    border-radius: 12px;
-    cursor: pointer;
-    transition: border-color 0.15s, background-color 0.15s;
-}
-
-.welcome-choice:hover {
-    border-color: var(--fill-base);
-}
-
-.welcome-choice.selected {
-    border-color: var(--accent);
-    background-color: var(--accent-soft);
-    box-shadow: 0 0 0 1px var(--accent);
-}
-
-.welcome-choice-title {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 15px;
-    font-weight: 600;
-}
-
-.welcome-choice-badge {
-    margin-left: auto;
-    font-size: 11px;
-    font-weight: 500;
-    color: var(--text-faint);
-}
-
-.welcome-choice-text {
-    font-size: 13px;
-    color: var(--text-muted);
-    padding-left: 24px;
-}
-
-.welcome-radio {
-    width: 16px;
-    height: 16px;
-    flex-shrink: 0;
-    border-radius: 50%;
-    border: 2px solid var(--fill-base);
-}
-
-.welcome-choice.selected .welcome-radio {
-    border-color: var(--accent);
-    background: radial-gradient(var(--accent) 0 3.5px, transparent 4px);
-}
-
-/* Disclosure */
-.welcome-disclosure {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    margin-bottom: 12px;
-    padding: 4px 0;
-    border: none;
-    background: none;
-    font: inherit;
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--text-muted);
-    cursor: pointer;
-}
-
-.welcome-disclosure:hover {
-    color: var(--text-primary);
-}
-
-.welcome-chevron {
-    display: inline-block;
-    font-size: 16px;
-    line-height: 1;
-    transition: transform 0.15s;
-}
-
-.welcome-chevron.open {
-    transform: rotate(90deg);
 }
 
 .welcome-card .welcome-subheading {
     font-size: 15px;
-    margin: 4px 0 6px;
+    margin: 4px 0 10px;
 }
 
-.welcome-callout.report {
-    background-color: var(--accent-soft);
-    border-color: color-mix(in srgb, var(--accent) 35%, transparent);
-}
 
 /* PIN setup */
 .welcome-pin {
@@ -549,18 +774,6 @@
     background-color: var(--accent);
 }
 
-.welcome-row .welcome-summary-label {
-    color: var(--text-muted);
-    font-size: 14px;
-    text-align: left;
-}
-
-.welcome-row .welcome-summary-label + span {
-    color: var(--text-primary);
-    font-weight: 500;
-    font-size: 14px;
-}
-
 /* Card footer navigation */
 .welcome-nav {
     display: flex;
@@ -576,27 +789,31 @@
     margin: 12px 0 0;
 }
 
+@media (max-width: 760px) {
+    .guide-progress-label {
+        display: none;
+    }
+
+    .welcome-tiles,
+    .welcome-tiles.two {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .welcome-body {
+        padding: 20px 16px 32px;
+    }
+}
+
 @media (max-width: 560px) {
     .welcome-card {
         padding: 28px 20px 20px;
     }
 
-    .welcome-tiles,
-    .welcome-choices,
     .welcome-pin-fields {
         grid-template-columns: 1fr;
     }
 
     .welcome-row {
         flex-wrap: wrap;
-    }
-
-    .welcome-review {
-        flex-direction: column;
-        align-items: flex-start;
-    }
-
-    .welcome-review .welcome-button {
-        margin-left: 0;
     }
 }
