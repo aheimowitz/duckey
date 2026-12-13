@@ -457,7 +457,7 @@ export const App: React.FC = () => {
             <nav className="options-nav" aria-label="Settings sections">
                 <div className="nav-brand">
                     <Logo />
-                    <span>Settings</span>
+                    <span>Duckey</span>
                 </div>
                 <div className="nav-items">{SECTIONS.map(navItem)}</div>
                 <div className="nav-bottom">

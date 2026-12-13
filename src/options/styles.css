@@ -35,10 +35,14 @@ button {
 }
 
 /* Layout: sidebar + content */
+/* Sidebar and content form one centered frame, so on wide monitors the
+   page doesn't hug the left edge with the account menu stranded far right */
 .options-layout {
     position: relative;
     display: flex;
     min-height: 100vh;
+    max-width: 1240px;
+    margin: 0 auto;
 }
 
 .options-nav {
@@ -140,6 +144,7 @@ button {
 .options-body {
     flex: 1;
     min-width: 0;
+    max-width: 1000px;
     display: flex;
     flex-direction: column;
 }
@@ -149,7 +154,7 @@ button {
     justify-content: flex-end;
     align-items: center;
     min-height: 64px;
-    padding: 12px 32px;
+    padding: 12px 48px;
 }
 
 .account-menu {
@@ -351,7 +356,6 @@ button {
 }
 
 .settings-section {
-    max-width: 760px;
     display: flex;
     flex-direction: column;
     gap: 16px;
@@ -372,6 +376,7 @@ button {
 }
 
 .section-header p {
+    max-width: 640px;
     margin-top: 6px;
     font-size: 14px;
     color: var(--text-muted);
