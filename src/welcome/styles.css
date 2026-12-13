@@ -253,8 +253,30 @@ button.nav-link {
     color: var(--text-muted);
 }
 
-.done-help a {
+.done-help a,
+.done-review a {
     color: var(--accent-text);
+}
+
+/* The review ask stands apart from the help: its own block, a few stars */
+.done-review {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid var(--stroke);
+    text-align: center;
+}
+
+.done-stars {
+    display: inline-flex;
+    gap: 3px;
+    margin-bottom: 6px;
+    color: #f7a325;
+}
+
+.welcome-card .done-review p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-muted);
 }
 
 .done-header {

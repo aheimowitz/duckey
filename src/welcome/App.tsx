@@ -461,13 +461,22 @@ const DoneStep: React.FC = () => (
             </a>
             .
         </p>
-        <p className="done-help">
-            If Duckey earns it, a{" "}
-            <a href={getReviewUrl()} target="_blank" rel="noopener noreferrer">
-                store review
-            </a>{" "}
-            helps other Ente users find it.
-        </p>
+        <div className="done-review">
+            <span className="done-stars" aria-hidden="true">
+                {Array.from({ length: 5 }, (_, i) => (
+                    <svg key={i} width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2.8l2.83 5.73 6.32.92-4.57 4.46 1.08 6.3L12 17.24l-5.66 2.97 1.08-6.3L2.85 9.45l6.32-.92L12 2.8z" />
+                    </svg>
+                ))}
+            </span>
+            <p>
+                If Duckey earns it, a{" "}
+                <a href={getReviewUrl()} target="_blank" rel="noopener noreferrer">
+                    store review
+                </a>{" "}
+                helps other Ente users find it.
+            </p>
+        </div>
     </>
 );
 
