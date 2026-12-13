@@ -3,6 +3,7 @@
  */
 import { isFirefox } from "./browser";
 
+export const WEBSITE_URL = "https://duckey.app";
 export const REPO_URL = "https://github.com/aheimowitz/duckey";
 export const NEW_ISSUE_URL = `${REPO_URL}/issues/new`;
 
