@@ -235,6 +235,24 @@ button.nav-link {
     text-align: center;
 }
 
+/* Help sits quietly under the review ask, rather than between it and the
+   celebration */
+.welcome-card .done-help {
+    margin: 20px 0 0;
+    font-size: 13px;
+    color: var(--text-faint);
+    text-align: center;
+}
+
+.done-help strong,
+.done-help em {
+    color: var(--text-muted);
+}
+
+.done-help a {
+    color: var(--accent-text);
+}
+
 .done-header {
     margin-bottom: 24px;
 }
@@ -561,13 +579,6 @@ button.nav-link {
 
 .welcome-button.secondary:hover {
     background-color: var(--fill-faint);
-}
-
-.welcome-links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 20px;
 }
 
 .welcome-review {

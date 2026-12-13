@@ -7,7 +7,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { browser, openOptionsPage, sendMessage } from "@shared/browser";
 import { applyAccent, useTheme } from "@shared/useTheme";
-import { NEW_ISSUE_URL, REPO_URL, getReviewUrl } from "@shared/links";
+import { NEW_ISSUE_URL, getReviewUrl } from "@shared/links";
 import type { AccentTheme, AuthState, ExtensionSettings } from "@shared/types";
 import { AccentChooser } from "../options/AccentPicker";
 import { AUTOFILL_QUESTION, AutofillTiles, LET_ME_PICK, LockTiles, ModeTiles } from "../options/controls";
@@ -224,8 +224,7 @@ const WelcomeStep: React.FC = () => (
             </li>
         </ul>
         <p className="welcome-fine">
-            Everything here can be changed later in Settings. Duckey is an independent, open-source project, not
-            made by Ente.
+            Everything here can be changed later in Settings. Duckey is an independent, open-source project.
         </p>
     </>
 );
@@ -436,30 +435,24 @@ const DoneStep: React.FC = () => (
             </p>
         </div>
 
-        <h3 className="welcome-subheading">Something not working?</h3>
-        <p>
-            Wrong code, or none? Add the site in Settings → <strong>Site matching</strong>. If a code field
-            misbehaves, right-click it and choose <em>Report a problem with this field</em>: Duckey gathers the
-            details and opens a ready-to-submit GitHub issue.
-        </p>
-        <div className="welcome-links">
-            <a className="welcome-button secondary small" href={NEW_ISSUE_URL} target="_blank" rel="noopener noreferrer">
-                Report an issue
-            </a>
-            <a className="welcome-button secondary small" href={REPO_URL} target="_blank" rel="noopener noreferrer">
-                View on GitHub
-            </a>
-        </div>
-
         <div className="welcome-review">
             <div>
                 <h3>Enjoying Duckey?</h3>
-                <p>A quick store review helps a small project and helps other Ente users find it.</p>
+                <p>Once it's filled a few codes for you, a quick store review helps other Ente users find it.</p>
             </div>
             <a className="welcome-button" href={getReviewUrl()} target="_blank" rel="noopener noreferrer">
                 Leave a review
             </a>
         </div>
+
+        <p className="done-help">
+            Wrong code? Add the site in Settings → <strong>Site matching</strong>. Something not working? Right-click
+            the code field and choose <em>Report a problem with this field</em>, or{" "}
+            <a href={NEW_ISSUE_URL} target="_blank" rel="noopener noreferrer">
+                open an issue on GitHub
+            </a>
+            .
+        </p>
     </>
 );
 
