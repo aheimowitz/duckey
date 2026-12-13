@@ -233,12 +233,14 @@ button.nav-link {
 
 .done-header {
     text-align: center;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--stroke);
 }
 
 /* Help sits quietly under the review ask, rather than between it and the
    celebration */
 .welcome-card .done-help {
-    margin: 20px 0 0;
+    margin: 0 0 8px;
     font-size: 13px;
     color: var(--text-faint);
     text-align: center;
@@ -581,25 +583,6 @@ button.nav-link {
     background-color: var(--fill-faint);
 }
 
-.welcome-review {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    padding: 18px 20px;
-    border-radius: 12px;
-    background-color: var(--accent-soft);
-}
-
-.welcome-card .welcome-review p {
-    font-size: 13px;
-    margin-bottom: 0;
-}
-
-.welcome-review .welcome-button {
-    margin-left: auto;
-    flex-shrink: 0;
-}
-
 /* Settings tiles (shared with the settings page) sit straight on the card */
 .welcome-card .mode-tiles,
 .welcome-card .choice-tiles,
@@ -737,14 +720,5 @@ button.nav-link {
 
     .welcome-row {
         flex-wrap: wrap;
-    }
-
-    .welcome-review {
-        flex-direction: column;
-        align-items: flex-start;
-    }
-
-    .welcome-review .welcome-button {
-        margin-left: 0;
     }
 }

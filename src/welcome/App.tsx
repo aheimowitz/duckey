@@ -435,16 +435,6 @@ const DoneStep: React.FC = () => (
             </p>
         </div>
 
-        <div className="welcome-review">
-            <div>
-                <h3>Enjoying Duckey?</h3>
-                <p>Once it's filled a few codes for you, a quick store review helps other Ente users find it.</p>
-            </div>
-            <a className="welcome-button" href={getReviewUrl()} target="_blank" rel="noopener noreferrer">
-                Leave a review
-            </a>
-        </div>
-
         <p className="done-help">
             Wrong code? Add the site in Settings → <strong>Site matching</strong>. Something not working? Right-click
             the code field and choose <em>Report a problem with this field</em>, or{" "}
@@ -452,6 +442,13 @@ const DoneStep: React.FC = () => (
                 open an issue on GitHub
             </a>
             .
+        </p>
+        <p className="done-help">
+            If Duckey earns it, a{" "}
+            <a href={getReviewUrl()} target="_blank" rel="noopener noreferrer">
+                store review
+            </a>{" "}
+            helps other Ente users find it.
         </p>
     </>
 );
