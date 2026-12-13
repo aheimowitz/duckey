@@ -221,12 +221,6 @@ export const App: React.FC = () => {
         }
     };
 
-    const handleLockNow = async () => {
-        await sendMessage({ type: "LOCK" });
-        setAuthState((prev) => (prev ? { ...prev, isUnlocked: false } : prev));
-        setShowPinSetup(false);
-    };
-
     // Handle manual sync
     const handleSync = async () => {
         setSyncing(true);
@@ -556,16 +550,6 @@ export const App: React.FC = () => {
                     <Section
                         title="Lock & unlock"
                         description="When Duckey locks, and quicker ways to unlock it. Your Ente password always works."
-                        action={
-                            authState?.isUnlocked && (
-                                <button className="secondary-button with-icon" onClick={() => handleLockNow().catch(console.error)}>
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                        <path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4" />
-                                    </svg>
-                                    Lock now
-                                </button>
-                            )
-                        }
                     >
                         <Card>
                             <div className="card-header">
@@ -612,7 +596,7 @@ export const App: React.FC = () => {
                                 <LockTile
                                     selected={settings.vaultTimeout === "never"}
                                     title="Never"
-                                    description="Only when you lock it yourself, from the popup or here."
+                                    description="Only when you lock it yourself from the popup."
                                     icon={<path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 7.5-2" />}
                                     onSelect={() => saveSettings({ vaultTimeout: "never" })}
                                 />
@@ -1043,19 +1027,15 @@ export const App: React.FC = () => {
     );
 };
 
-const Section: React.FC<{ title: string; description?: string; action?: React.ReactNode; children: React.ReactNode }> = ({
+const Section: React.FC<{ title: string; description?: string; children: React.ReactNode }> = ({
     title,
     description,
-    action,
     children,
 }) => (
     <section className="settings-section">
         <header className="section-header">
-            <div className="section-header-text">
-                <h1>{title}</h1>
-                {description && <p>{description}</p>}
-            </div>
-            {action}
+            <h1>{title}</h1>
+            {description && <p>{description}</p>}
         </header>
         {children}
     </section>
