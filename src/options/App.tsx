@@ -10,9 +10,10 @@ import { applyAccent, useTheme } from "@shared/useTheme";
 import { getBuiltInMappings } from "@shared/domain-matcher";
 import SITE_NAMES from "../data/site-names.json";
 import { biometricLabel, createBiometricCredential, describeBiometricError, isBiometricAvailable } from "@shared/biometric";
-import type { AccentTheme, AuthState, BiometricConfig, Code, CustomDomainMapping, ExtensionSettings, ThemeMode, VaultTimeout } from "@shared/types";
+import type { AccentTheme, AuthState, BiometricConfig, Code, CustomDomainMapping, ExtensionSettings, ThemeMode } from "@shared/types";
 import { SearchableSelect } from "./SearchableSelect";
 import { AccentChooser } from "./AccentPicker";
+import { AUTOFILL_QUESTION, AutofillTiles, LockTiles, ModeTiles } from "./controls";
 
 /**
  * Get the extension version from the manifest.
@@ -43,13 +44,6 @@ const BUILTIN_PREVIEW_COUNT = 20;
 /** Proper name for a built-in site key, e.g. "github" -> "GitHub". */
 const siteDisplayName = (key: string): string =>
     (SITE_NAMES as Record<string, string>)[key] ?? key.charAt(0).toUpperCase() + key.slice(1);
-
-const IDLE_TIMEOUTS: { value: VaultTimeout; label: string }[] = [
-    { value: "5", label: "5 min" },
-    { value: "15", label: "15 min" },
-    { value: "60", label: "1 hour" },
-    { value: "240", label: "4 hours" },
-];
 
 const readHash = (): SectionId | null => {
     const id = window.location.hash.slice(1);
@@ -498,42 +492,12 @@ export const App: React.FC = () => {
                     <Section title="Autofill" description="How Duckey fills 2FA codes on sites.">
                         <Card>
                             <div className="card-header">
-                                <h2>When one code matches the site</h2>
+                                <h2>{AUTOFILL_QUESTION}</h2>
                             </div>
-                            <div className="choice-tiles" role="radiogroup" aria-label="When one code matches the site">
-                                <ChoiceTile
-                                    selected={settings.autoFillSingleMatch}
-                                    title="Fill it for me"
-                                    description="Duckey fills the code as soon as the field appears."
-                                    onSelect={() => !settings.autoFillSingleMatch && handleToggle("autoFillSingleMatch")}
-                                    preview={
-                                        <span className="fill-preview">
-                                            <span className="fill-preview-field filled">
-                                                <span className="fill-preview-code">482 913</span>
-                                                <DuckeyDot />
-                                            </span>
-                                        </span>
-                                    }
-                                />
-                                <ChoiceTile
-                                    selected={!settings.autoFillSingleMatch}
-                                    title="Let me pick"
-                                    description="The code list opens so you choose. You can search all your codes if none match."
-                                    onSelect={() => settings.autoFillSingleMatch && handleToggle("autoFillSingleMatch")}
-                                    preview={
-                                        <span className="fill-preview">
-                                            <span className="fill-preview-field">
-                                                <span className="fill-preview-placeholder" />
-                                                <DuckeyDot />
-                                            </span>
-                                            <span className="fill-preview-list">
-                                                <span className="fill-preview-item active" />
-                                                <span className="fill-preview-item" />
-                                            </span>
-                                        </span>
-                                    }
-                                />
-                            </div>
+                            <AutofillTiles
+                                fillForMe={settings.autoFillSingleMatch}
+                                onChange={(fillForMe) => saveSettings({ autoFillSingleMatch: fillForMe })}
+                            />
                         </Card>
                         <Card>
                             <Row
@@ -566,52 +530,7 @@ export const App: React.FC = () => {
                             <div className="card-header">
                                 <h2>Lock automatically</h2>
                             </div>
-                            <div className="lock-tiles" role="radiogroup" aria-label="Lock automatically">
-                                <LockTile
-                                    selected={settings.vaultTimeout === "onRestart"}
-                                    title="When the browser restarts"
-                                    description="Stays unlocked until you close the browser."
-                                    icon={<path d="M20 11a8 8 0 0 0-14.9-3.5M4 4v4h4M4 13a8 8 0 0 0 14.9 3.5M20 20v-4h-4" />}
-                                    onSelect={() => saveSettings({ vaultTimeout: "onRestart" })}
-                                />
-                                <LockTile
-                                    selected={settings.vaultTimeout === "onSystemLock"}
-                                    title="When your computer locks"
-                                    description="When you lock your screen, and when the browser restarts."
-                                    icon={<path d="M3 4h18v12H3zM8 20h8M12 16v4M10 10h4v3h-4zM10.5 10V8.5a1.5 1.5 0 0 1 3 0V10" />}
-                                    onSelect={() => saveSettings({ vaultTimeout: "onSystemLock" })}
-                                />
-                                <LockTile
-                                    selected={IDLE_TIMEOUTS.some((t) => t.value === settings.vaultTimeout)}
-                                    title="When your computer is idle"
-                                    description="After no activity for a while, and when the browser restarts."
-                                    icon={<path d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" />}
-                                    onSelect={() =>
-                                        !IDLE_TIMEOUTS.some((t) => t.value === settings.vaultTimeout) &&
-                                        saveSettings({ vaultTimeout: "15" })
-                                    }
-                                >
-                                    <div className="lock-chips" role="group" aria-label="Idle time">
-                                        {IDLE_TIMEOUTS.map((t) => (
-                                            <button
-                                                key={t.value}
-                                                className={`lock-chip${settings.vaultTimeout === t.value ? " selected" : ""}`}
-                                                aria-pressed={settings.vaultTimeout === t.value}
-                                                onClick={() => saveSettings({ vaultTimeout: t.value })}
-                                            >
-                                                {t.label}
-                                            </button>
-                                        ))}
-                                    </div>
-                                </LockTile>
-                                <LockTile
-                                    selected={settings.vaultTimeout === "never"}
-                                    title="Never"
-                                    description="Only when you lock it yourself from the popup."
-                                    icon={<path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 7.5-2" />}
-                                    onSelect={() => saveSettings({ vaultTimeout: "never" })}
-                                />
-                            </div>
+                            <LockTiles value={settings.vaultTimeout} onChange={(vaultTimeout) => saveSettings({ vaultTimeout })} />
                         </Card>
 
                         <h2 className="subsection-title">Quicker ways to unlock</h2>
@@ -914,33 +833,7 @@ export const App: React.FC = () => {
                             <div className="card-header">
                                 <h2>Mode</h2>
                             </div>
-                            <div className="mode-tiles" role="radiogroup" aria-label="Mode">
-                                {(["system", "light", "dark"] as ThemeMode[]).map((mode) => (
-                                    <button
-                                        key={mode}
-                                        role="radio"
-                                        aria-checked={settings.theme === mode}
-                                        className={`mode-tile${settings.theme === mode ? " selected" : ""}`}
-                                        onClick={() => handleThemeChange(mode)}
-                                    >
-                                        <span className={`mode-preview ${mode}`} aria-hidden="true">
-                                            <span className="mode-preview-half light">
-                                                <span className="mode-preview-bar" />
-                                                <span className="mode-preview-line" />
-                                                <span className="mode-preview-line short" />
-                                            </span>
-                                            <span className="mode-preview-half dark">
-                                                <span className="mode-preview-bar" />
-                                                <span className="mode-preview-line" />
-                                                <span className="mode-preview-line short" />
-                                            </span>
-                                        </span>
-                                        <span className="mode-tile-label">
-                                            {mode === "system" ? "Match system" : mode === "light" ? "Light" : "Dark"}
-                                        </span>
-                                    </button>
-                                ))}
-                            </div>
+                            <ModeTiles value={settings.theme} onChange={handleThemeChange} />
                         </Card>
                         <Card>
                             <div className="card-header">
@@ -1202,58 +1095,6 @@ const NavLink: React.FC<{ href: string; label: string; icon: React.ReactNode }> 
 );
 
 /**
- * A large selectable tile with a small picture above its title, used for
- * choices that are easier to grasp visually.
- */
-const ChoiceTile: React.FC<{
-    selected: boolean;
-    title: string;
-    description: string;
-    preview: React.ReactNode;
-    onSelect: () => void;
-}> = ({ selected, title, description, preview, onSelect }) => (
-    <button
-        type="button"
-        role="radio"
-        aria-checked={selected}
-        className={`choice-tile${selected ? " selected" : ""}`}
-        onClick={onSelect}
-    >
-        <span className="choice-tile-preview" aria-hidden="true">{preview}</span>
-        <span className="choice-tile-title">{title}</span>
-        <span className="choice-tile-description">{description}</span>
-    </button>
-);
-
-/**
- * One "Lock automatically" choice. Extra controls (the idle-time chips) sit
- * under the tile's main button rather than inside it.
- */
-const LockTile: React.FC<{
-    selected: boolean;
-    title: string;
-    description: string;
-    icon: React.ReactNode;
-    onSelect: () => void;
-    children?: React.ReactNode;
-}> = ({ selected, title, description, icon, onSelect, children }) => (
-    <div className={`lock-tile${selected ? " selected" : ""}`}>
-        <button type="button" role="radio" aria-checked={selected} className="lock-tile-main" onClick={onSelect}>
-            <span className="lock-tile-icon" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    {icon}
-                </svg>
-            </span>
-            <span className="lock-tile-text">
-                <span className="lock-tile-title">{title}</span>
-                <span className="lock-tile-description">{description}</span>
-            </span>
-        </button>
-        {children}
-    </div>
-);
-
-/**
  * A card for one unlock method: icon, name and On badge, a description, then
  * whatever controls the method needs, with its buttons kept at the bottom.
  */
@@ -1278,9 +1119,6 @@ const MethodCard: React.FC<{
         {children}
     </div>
 );
-
-/** Small Duckey mark as it appears inside a code field */
-const DuckeyDot: React.FC = () => <span className="fill-preview-dot" />;
 
 // Logo component - Duckey duck-key mark
 const Logo: React.FC = () => (

@@ -1,27 +1,18 @@
 /**
  * Getting started guide. Opens after the first login and is linked from the
  * settings page so it can be revisited. Walks the user through setting up
- * appearance, autofill behavior, vault locking and a PIN, then explains how
+ * appearance, autofill behavior, locking and a PIN, then explains how
  * to fill codes, fix matching, report problems and get help.
  */
 import React, { useEffect, useRef, useState } from "react";
 import { browser, openOptionsPage, sendMessage } from "@shared/browser";
-import { applyAccent, applyTheme, getSystemPreference, useTheme } from "@shared/useTheme";
+import { applyAccent, useTheme } from "@shared/useTheme";
 import { NEW_ISSUE_URL, REPO_URL, getReviewUrl } from "@shared/links";
-import type { AccentTheme, AuthState, ExtensionSettings, ThemeMode, VaultTimeout } from "@shared/types";
-import { AccentPicker } from "../options/AccentPicker";
+import type { AccentTheme, AuthState, ExtensionSettings } from "@shared/types";
+import { AccentChooser } from "../options/AccentPicker";
+import { AUTOFILL_QUESTION, AutofillTiles, FILL_FOR_ME, LET_ME_PICK, LockTiles, ModeTiles, describeLock } from "../options/controls";
 
 type SaveFn = (changes: Partial<ExtensionSettings>) => void;
-
-const VAULT_TIMEOUT_LABELS: Record<VaultTimeout, string> = {
-    never: "Never",
-    onRestart: "On browser restart",
-    onSystemLock: "On system lock",
-    "5": "After 5 minutes",
-    "15": "After 15 minutes",
-    "60": "After 1 hour",
-    "240": "After 4 hours",
-};
 
 interface StepDef {
     label: string;
@@ -32,16 +23,16 @@ const STEPS: StepDef[] = [
     { label: "Welcome", icon: <KeyIcon /> },
     { label: "Appearance", icon: <PaletteIcon /> },
     { label: "Autofill", icon: <ShieldIcon /> },
-    { label: "Security", icon: <LockIcon /> },
+    { label: "Lock & unlock", icon: <LockIcon /> },
     { label: "Using Duckey", icon: <CursorIcon /> },
     { label: "Done", icon: <CheckIcon /> },
 ];
 
 export const App: React.FC = () => {
-    useTheme();
 
     const [step, setStep] = useState(0);
     const [settings, setSettings] = useState<ExtensionSettings | null>(null);
+    useTheme(undefined, settings?.theme);
     const [authState, setAuthState] = useState<AuthState | null>(null);
     const [error, setError] = useState<string | null>(null);
 
@@ -205,10 +196,6 @@ const AppearanceStep: React.FC<{
 }> = ({ settings, save, setLocal }) => {
     const accentTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-    const setTheme = (theme: ThemeMode) => {
-        applyTheme(theme === "system" ? getSystemPreference() : theme);
-        save({ theme });
-    };
     const setAccent = (accentTheme: AccentTheme, accentCustomColor: string) => {
         // Apply live, save once the user pauses (the color picker fires
         // continuously while dragging)
@@ -221,113 +208,51 @@ const AppearanceStep: React.FC<{
     return (
         <>
             <h1>Make it yours</h1>
-            <p className="welcome-lead">Pick a theme and an accent color. You'll see them change right here.</p>
-            <div className="welcome-group">
-                <div className="welcome-row">
-                    <div className="welcome-row-text">
-                        <label>Theme</label>
-                        <span>System follows your device setting</span>
-                    </div>
-                    <div className="welcome-segmented" role="radiogroup" aria-label="Theme">
-                        {(["system", "light", "dark"] as ThemeMode[]).map((t) => (
-                            <button
-                                key={t}
-                                role="radio"
-                                aria-checked={settings.theme === t}
-                                className={settings.theme === t ? "selected" : ""}
-                                onClick={() => setTheme(t)}
-                            >
-                                {t[0]!.toUpperCase() + t.slice(1)}
-                            </button>
-                        ))}
-                    </div>
-                </div>
-                <div className="welcome-row">
-                    <div className="welcome-row-text">
-                        <label>Accent color</label>
-                        <span>Duckey Green, Ente Purple, or your own</span>
-                    </div>
-                    <AccentPicker
-                        accent={settings.accentTheme}
-                        customColor={settings.accentCustomColor}
-                        onChange={setAccent}
-                    />
-                </div>
-            </div>
+            <p className="welcome-lead">Pick a mode and an accent color. You'll see them change right here.</p>
+            <h3 className="welcome-subheading">Mode</h3>
+            <ModeTiles value={settings.theme} onChange={(theme) => save({ theme })} />
+            <h3 className="welcome-subheading">Accent color</h3>
+            <AccentChooser accent={settings.accentTheme} customColor={settings.accentCustomColor} onChange={setAccent} />
         </>
     );
 };
 
-type AutofillMode = "fast" | "careful" | "custom";
+const AutofillStep: React.FC<{ settings: ExtensionSettings; save: SaveFn }> = ({ settings, save }) => (
+    <>
+        <h1>How hands-off should autofill be?</h1>
+        <p className="welcome-lead">
+            Duckey can fill and submit codes on its own, or let you check each one first.
+        </p>
 
-const getAutofillMode = (s: ExtensionSettings): AutofillMode => {
-    if (s.autoFillSingleMatch && s.autoSubmit) return "fast";
-    if (!s.autoFillSingleMatch && !s.autoSubmit) return "careful";
-    return "custom";
-};
+        <h3 className="welcome-subheading">{AUTOFILL_QUESTION}</h3>
+        <AutofillTiles
+            fillForMe={settings.autoFillSingleMatch}
+            onChange={(fillForMe) => save({ autoFillSingleMatch: fillForMe })}
+        />
 
-const AutofillStep: React.FC<{ settings: ExtensionSettings; save: SaveFn }> = ({ settings, save }) => {
-    const mode = getAutofillMode(settings);
-    const [showDetails, setShowDetails] = useState(mode === "custom");
+        <div className="welcome-group">
+            <ToggleRow
+                label="Submit after filling"
+                description="Signs you in without a final click, whether Duckey fills the code or you pick it. Turn off to check the site first."
+                checked={settings.autoSubmit}
+                onChange={() => save({ autoSubmit: !settings.autoSubmit })}
+            />
+            <ToggleRow
+                label="Show autofill icon in code fields"
+                description="Click it to pick a code."
+                checked={settings.showAutofillIcon}
+                onChange={() => save({ showAutofillIcon: !settings.showAutofillIcon })}
+            />
+        </div>
 
-    return (
-        <>
-            <h1>How hands-off should autofill be?</h1>
-            <p className="welcome-lead">
-                Duckey can fill and submit codes on its own, or let you check each one first.
-            </p>
-
-            <div className="welcome-choices" role="radiogroup" aria-label="Autofill mode">
-                <ChoiceCard
-                    selected={mode === "fast"}
-                    title="Fast"
-                    badge="Default"
-                    description="When exactly one code matches, fill it and submit the form automatically."
-                    onSelect={() => save({ autoFillSingleMatch: true, autoSubmit: true })}
-                />
-                <ChoiceCard
-                    selected={mode === "careful"}
-                    title="Careful"
-                    description="Show the matching codes so you pick one, then press the site's button yourself."
-                    onSelect={() => save({ autoFillSingleMatch: false, autoSubmit: false })}
-                />
-            </div>
-
-            <div className="welcome-callout">
-                Matching goes by the site's name, so a look-alike phishing site can match too. A code lasts about
-                30 seconds and is useless without your password, but a phishing page that already has your password
-                could use it. <strong>Careful</strong> gives you a chance to check the address first.
-            </div>
-
-            <button className="welcome-disclosure" onClick={() => setShowDetails(!showDetails)} aria-expanded={showDetails}>
-                <span className={`welcome-chevron${showDetails ? " open" : ""}`}>›</span>
-                Fine-tune{mode === "custom" ? " (custom settings)" : ""}
-            </button>
-            {showDetails && (
-                <div className="welcome-group">
-                    <ToggleRow
-                        label="Show autofill icon in code fields"
-                        description="Add the Duckey icon to detected 2FA code fields."
-                        checked={settings.showAutofillIcon}
-                        onChange={() => save({ showAutofillIcon: !settings.showAutofillIcon })}
-                    />
-                    <ToggleRow
-                        label="Fill automatically when one code matches"
-                        description="Fill by itself when only one code matches."
-                        checked={settings.autoFillSingleMatch}
-                        onChange={() => save({ autoFillSingleMatch: !settings.autoFillSingleMatch })}
-                    />
-                    <ToggleRow
-                        label="Submit after filling"
-                        description="Submit right after a code is filled."
-                        checked={settings.autoSubmit}
-                        onChange={() => save({ autoSubmit: !settings.autoSubmit })}
-                    />
-                </div>
-            )}
-        </>
-    );
-};
+        <div className="welcome-callout">
+            Matching goes by the site's name, so a look-alike phishing site can match too. A code lasts about 30
+            seconds and is useless without your password, but a phishing page that already has your password could
+            use it. <strong>{LET_ME_PICK}</strong> with <strong>Submit after filling</strong> off gives you a chance
+            to check the address first.
+        </div>
+    </>
+);
 
 const SecurityStep: React.FC<{
     settings: ExtensionSettings;
@@ -380,39 +305,19 @@ const SecurityStep: React.FC<{
         <>
             <h1>Lock it down</h1>
             <p className="welcome-lead">
-                A locked vault can't show or fill codes until you unlock it. Choose when it locks, and set a PIN so
-                unlocking is quick.
+                While Duckey is locked it can't show or fill codes. Choose when it locks, and set a PIN so unlocking
+                is quick. Your Ente password always works.
             </p>
 
-            <div className="welcome-group">
-                <div className="welcome-row">
-                    <div className="welcome-row-text">
-                        <label htmlFor="welcome-vault-timeout">Lock automatically</label>
-                        <span>You can always lock it from the popup</span>
-                    </div>
-                    <select
-                        id="welcome-vault-timeout"
-                        className="select-input"
-                        value={settings.vaultTimeout}
-                        onChange={(e) => save({ vaultTimeout: e.target.value as VaultTimeout })}
-                    >
-                        {(Object.keys(VAULT_TIMEOUT_LABELS) as VaultTimeout[]).map((v) => (
-                            <option key={v} value={v}>
-                                {VAULT_TIMEOUT_LABELS[v]}
-                            </option>
-                        ))}
-                    </select>
-                </div>
-            </div>
+            <h3 className="welcome-subheading">Lock automatically</h3>
+
+            <LockTiles value={settings.vaultTimeout} onChange={(vaultTimeout) => save({ vaultTimeout })} />
 
             <div className="welcome-pin">
                 <div className="welcome-pin-header">
                     <div className="welcome-row-text">
                         <label>Unlock with a PIN</label>
-                        <span>
-                            Instead of your full Ente password. The PIN stays on this device, and your password always
-                            works too.
-                        </span>
+                        <span>4–8 digits instead of your Ente password. Stored only on this device, never sent to Ente.</span>
                     </div>
                     {hasPIN && !editing && <span className="welcome-badge">PIN set</span>}
                 </div>
@@ -454,7 +359,7 @@ const SecurityStep: React.FC<{
                                 checked={lockOnRestart}
                                 onChange={(e) => setLockOnRestart(e.target.checked)}
                             />
-                            <span>Ask for my password after a browser restart (recommended)</span>
+                            <span>Ask for your Ente password after a browser restart (recommended)</span>
                         </label>
                         {pinError && <p className="welcome-error">{pinError}</p>}
                         <div className="welcome-pin-actions">
@@ -522,22 +427,25 @@ const DoneStep: React.FC<{ settings: ExtensionSettings | null; authState: AuthSt
     settings,
     authState,
 }) => {
-    const mode = settings ? getAutofillMode(settings) : null;
     return (
         <>
             <h1>You're all set</h1>
             {settings && (
                 <div className="welcome-group">
                     <div className="welcome-row">
-                        <span className="welcome-summary-label">Autofill</span>
-                        <span>{mode === "fast" ? "Fast" : mode === "careful" ? "Careful" : "Custom"}</span>
+                        <span className="welcome-summary-label">{AUTOFILL_QUESTION}</span>
+                        <span>{settings.autoFillSingleMatch ? FILL_FOR_ME : LET_ME_PICK}</span>
                     </div>
                     <div className="welcome-row">
-                        <span className="welcome-summary-label">Vault locks</span>
-                        <span>{VAULT_TIMEOUT_LABELS[settings.vaultTimeout]}</span>
+                        <span className="welcome-summary-label">Submit after filling</span>
+                        <span>{settings.autoSubmit ? "On" : "Off"}</span>
                     </div>
                     <div className="welcome-row">
-                        <span className="welcome-summary-label">PIN unlock</span>
+                        <span className="welcome-summary-label">Lock automatically</span>
+                        <span>{describeLock(settings.vaultTimeout)}</span>
+                    </div>
+                    <div className="welcome-row">
+                        <span className="welcome-summary-label">PIN</span>
                         <span>{authState?.hasPIN ? "On" : "Off"}</span>
                     </div>
                 </div>
@@ -566,28 +474,6 @@ const DoneStep: React.FC<{ settings: ExtensionSettings | null; authState: AuthSt
         </>
     );
 };
-
-const ChoiceCard: React.FC<{
-    selected: boolean;
-    title: string;
-    badge?: string;
-    description: string;
-    onSelect: () => void;
-}> = ({ selected, title, badge, description, onSelect }) => (
-    <button
-        role="radio"
-        aria-checked={selected}
-        className={`welcome-choice${selected ? " selected" : ""}`}
-        onClick={onSelect}
-    >
-        <span className="welcome-choice-title">
-            <span className="welcome-radio" aria-hidden="true" />
-            {title}
-            {badge && <span className="welcome-choice-badge">{badge}</span>}
-        </span>
-        <span className="welcome-choice-text">{description}</span>
-    </button>
-);
 
 const ToggleRow: React.FC<{
     label: string;
