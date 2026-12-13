@@ -36,12 +36,10 @@ html.theme-light {
 }
 
 /* Inner scroll areas show their bar only while hovered, like the popup */
-.builtin-grid,
 .searchable-select-dropdown {
     scrollbar-color: transparent transparent;
 }
 
-.builtin-grid:hover,
 .searchable-select-dropdown:hover {
     scrollbar-color: var(--fill-base) transparent;
 }
@@ -1367,77 +1365,85 @@ html.theme-light {
     color: var(--text-faint);
 }
 
-.builtin-body {
-    padding: 0 20px 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-}
-
-.builtin-grid {
+/* Built-in sites: a plain two-column list of name + domains */
+.builtin-list {
+    list-style: none;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-    gap: 10px;
-    max-height: 520px;
-    overflow-y: auto;
-    padding: 2px;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    column-gap: 24px;
+    padding: 0 20px 12px;
 }
 
-.builtin-card {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 12px;
-    border: 1px solid var(--stroke);
-    border-radius: 10px;
+.builtin-row {
+    border-top: 1px solid var(--stroke);
+}
+
+.builtin-row-main {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 9.5rem minmax(0, 1fr) 14px;
+    align-items: baseline;
+    gap: 12px;
+    padding: 10px 8px;
+    border: 0;
+    border-radius: 6px;
     background: none;
     color: var(--text-primary);
+    font: inherit;
     text-align: left;
+}
+
+button.builtin-row-main {
     cursor: pointer;
 }
 
-.builtin-card:hover {
+button.builtin-row-main:hover {
     background-color: var(--fill-faint);
 }
 
-.builtin-issuer {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+.builtin-name {
     font-size: 14px;
     font-weight: 500;
-}
-
-.builtin-initial {
-    width: 24px;
-    height: 24px;
-    border-radius: 6px;
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background-color: color-mix(in srgb, var(--accent) 25%, transparent);
-    font-size: 12px;
-    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .builtin-domains {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-}
-
-.domain-tag.more {
-    border-style: dashed;
-}
-
-.domain-tag {
-    font-size: 12px;
+    font-size: 13px;
     color: var(--text-muted);
-    background-color: var(--fill-faint);
-    padding: 2px 8px;
-    border-radius: 4px;
-    border: 1px solid var(--stroke);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.builtin-row.expanded .builtin-domains {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.builtin-chevron {
+    align-self: start;
+    margin-top: 3px;
+    color: var(--text-faint);
+    transition: transform 0.15s ease;
+}
+
+.builtin-row.expanded .builtin-chevron {
+    transform: rotate(180deg);
+}
+
+.builtin-footer {
+    display: flex;
+    justify-content: center;
+    padding: 8px 20px 16px;
+    border-top: 1px solid var(--stroke);
+    margin: 0 20px;
+}
+
+.builtin-list + .empty-state,
+.card-header + .empty-state {
+    padding-top: 4px;
 }
 
 /* Saved / error toast */
