@@ -601,18 +601,6 @@ button.nav-link {
     background-color: var(--accent);
 }
 
-.welcome-row .welcome-summary-label {
-    color: var(--text-muted);
-    font-size: 14px;
-    text-align: left;
-}
-
-.welcome-row .welcome-summary-label + span {
-    color: var(--text-primary);
-    font-weight: 500;
-    font-size: 14px;
-}
-
 /* Card footer navigation */
 .welcome-nav {
     display: flex;

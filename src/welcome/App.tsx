@@ -10,7 +10,7 @@ import { applyAccent, useTheme } from "@shared/useTheme";
 import { NEW_ISSUE_URL, REPO_URL, getReviewUrl } from "@shared/links";
 import type { AccentTheme, AuthState, ExtensionSettings } from "@shared/types";
 import { AccentChooser } from "../options/AccentPicker";
-import { AUTOFILL_QUESTION, AutofillTiles, FILL_FOR_ME, LET_ME_PICK, LockTiles, ModeTiles, describeLock } from "../options/controls";
+import { AUTOFILL_QUESTION, AutofillTiles, LET_ME_PICK, LockTiles, ModeTiles } from "../options/controls";
 
 type SaveFn = (changes: Partial<ExtensionSettings>) => void;
 
@@ -25,7 +25,6 @@ const STEPS: StepDef[] = [
     { label: "Autofill", icon: <ShieldIcon /> },
     { label: "Lock & unlock", icon: <LockIcon /> },
     { label: "Using Duckey", icon: <CursorIcon /> },
-    { label: "Done", icon: <CheckIcon /> },
 ];
 
 export const App: React.FC = () => {
@@ -157,7 +156,6 @@ export const App: React.FC = () => {
                         <Loading />
                     ))}
                 {step === 4 && <UsingStep />}
-                {step === 5 && <DoneStep settings={settings} authState={authState} />}
 
                 {error && <p className="welcome-error">{error}</p>}
 
@@ -438,12 +436,30 @@ const UsingStep: React.FC = () => (
             <strong>Still not working on a site?</strong> Right-click the code field and choose{" "}
             <em>Report a problem with this field</em>, or right-click the Duckey toolbar icon and choose{" "}
             <em>Report a problem on this page</em>. Duckey gathers the technical details, you check them, and it
-            opens a ready-to-submit GitHub issue.
+            opens a ready-to-submit GitHub issue. For anything else, open an issue on GitHub.
         </div>
 
         <p className="welcome-fine">
             Tip: pin Duckey from your browser's extensions menu (the puzzle piece) so it's one click away.
         </p>
+
+        <div className="welcome-links">
+            <a className="welcome-button secondary small" href={NEW_ISSUE_URL} target="_blank" rel="noopener noreferrer">
+                Report an issue
+            </a>
+            <a className="welcome-button secondary small" href={REPO_URL} target="_blank" rel="noopener noreferrer">
+                View on GitHub
+            </a>
+        </div>
+        <div className="welcome-review">
+            <div>
+                <h3>Enjoying Duckey?</h3>
+                <p>A quick store review helps a small project and helps other Ente users find it.</p>
+            </div>
+            <a className="welcome-button" href={getReviewUrl()} target="_blank" rel="noopener noreferrer">
+                Leave a review
+            </a>
+        </div>
     </>
 );
 
@@ -505,58 +521,6 @@ const RightClickPreview: React.FC = () => (
         </span>
     </span>
 );
-
-const DoneStep: React.FC<{ settings: ExtensionSettings | null; authState: AuthState | null }> = ({
-    settings,
-    authState,
-}) => {
-    return (
-        <>
-            <h1>You're all set</h1>
-            {settings && (
-                <div className="welcome-group">
-                    <div className="welcome-row">
-                        <span className="welcome-summary-label">{AUTOFILL_QUESTION}</span>
-                        <span>{settings.autoFillSingleMatch ? FILL_FOR_ME : LET_ME_PICK}</span>
-                    </div>
-                    <div className="welcome-row">
-                        <span className="welcome-summary-label">Submit after filling</span>
-                        <span>{settings.autoSubmit ? "On" : "Off"}</span>
-                    </div>
-                    <div className="welcome-row">
-                        <span className="welcome-summary-label">Lock automatically</span>
-                        <span>{describeLock(settings.vaultTimeout)}</span>
-                    </div>
-                    <div className="welcome-row">
-                        <span className="welcome-summary-label">PIN</span>
-                        <span>{authState?.hasPIN ? "On" : "Off"}</span>
-                    </div>
-                </div>
-            )}
-            <p>
-                If a site doesn't work, the quickest way to report it is to right-click the field and choose{" "}
-                <em>Report a problem with this field</em>. For anything else, open an issue on GitHub.
-            </p>
-            <div className="welcome-links">
-                <a className="welcome-button secondary small" href={NEW_ISSUE_URL} target="_blank" rel="noopener noreferrer">
-                    Report an issue
-                </a>
-                <a className="welcome-button secondary small" href={REPO_URL} target="_blank" rel="noopener noreferrer">
-                    View on GitHub
-                </a>
-            </div>
-            <div className="welcome-review">
-                <div>
-                    <h3>Enjoying Duckey?</h3>
-                    <p>A quick store review helps a small project and helps other Ente users find it.</p>
-                </div>
-                <a className="welcome-button" href={getReviewUrl()} target="_blank" rel="noopener noreferrer">
-                    Leave a review
-                </a>
-            </div>
-        </>
-    );
-};
 
 const ToggleRow: React.FC<{
     label: string;
@@ -649,15 +613,6 @@ function LockIcon(): React.ReactElement {
         <Icon>
             <rect x="5" y="11" width="14" height="10" rx="2" />
             <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-        </Icon>
-    );
-}
-
-function CheckIcon(): React.ReactElement {
-    return (
-        <Icon>
-            <circle cx="12" cy="12" r="9" />
-            <path d="M8 12.5l2.5 2.5L16 9.5" />
         </Icon>
     );
 }
