@@ -4,7 +4,7 @@
     "short_name": "Duckey",
     "version": "1.6.0",
     "description": "Fill 2FA codes from your Ente Auth vault in one click.",
-    "homepage_url": "https://github.com/aheimowitz/duckey",
+    "homepage_url": "https://duckey.app",
     "permissions": [
         "storage",
         "activeTab",
