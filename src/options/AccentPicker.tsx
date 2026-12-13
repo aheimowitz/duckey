@@ -8,13 +8,13 @@ import { ACCENT_COLORS, resolveAccentColor } from "@shared/useTheme";
 import type { AccentTheme } from "@shared/types";
 
 const PRESETS: { value: Exclude<AccentTheme, "custom">; label: string }[] = [
-    { value: "duckey", label: "Duckey green" },
-    { value: "ente", label: "Ente purple" },
+    { value: "duckey", label: "Duckey Green" },
+    { value: "ente", label: "Ente Purple" },
 ];
 
 const LABELS: Record<AccentTheme, string> = {
-    duckey: "Duckey green",
-    ente: "Ente purple",
+    duckey: "Duckey Green",
+    ente: "Ente Purple",
     custom: "Custom",
 };
 
@@ -243,6 +243,89 @@ export const AccentPicker: React.FC<AccentPickerProps> = ({ accent, customColor,
                     )}
                 </div>
             )}
+        </div>
+    );
+};
+
+/**
+ * Accent chooser for the settings page: one large tile per accent. Choosing
+ * Custom (or clicking it again) opens the color picker in a popover anchored
+ * under that tile.
+ */
+export const AccentChooser: React.FC<AccentPickerProps> = ({ accent, customColor, onChange }) => {
+    const [pickerOpen, setPickerOpen] = useState(false);
+    const customRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        if (!pickerOpen) return;
+        const handleClick = (e: MouseEvent) => {
+            if (!customRef.current?.contains(e.target as Node)) setPickerOpen(false);
+        };
+        const handleKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape") setPickerOpen(false);
+        };
+        document.addEventListener("mousedown", handleClick);
+        document.addEventListener("keydown", handleKey);
+        return () => {
+            document.removeEventListener("mousedown", handleClick);
+            document.removeEventListener("keydown", handleKey);
+        };
+    }, [pickerOpen]);
+
+    const tile = (value: AccentTheme, label: string, color: string, onClick: () => void, extra?: React.ReactNode) => (
+        <button
+            type="button"
+            role="radio"
+            aria-checked={accent === value}
+            className={`accent-tile${accent === value ? " selected" : ""}`}
+            onClick={onClick}
+        >
+            <span className={`accent-tile-swatch${value === "custom" ? " custom" : ""}`} style={{ backgroundColor: color }}>
+                {accent === value && (
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" aria-hidden="true">
+                        <path d="M5 12l5 5L20 7" />
+                    </svg>
+                )}
+            </span>
+            <span className="accent-tile-label">{label}</span>
+            {extra}
+        </button>
+    );
+
+    return (
+        <div className="accent-chooser">
+            <div className="accent-tiles" role="radiogroup" aria-label="Accent color">
+                {PRESETS.map(({ value, label }) => (
+                    <React.Fragment key={value}>
+                        {tile(value, label, ACCENT_COLORS[value], () => {
+                            setPickerOpen(false);
+                            onChange(value, customColor);
+                        })}
+                    </React.Fragment>
+                ))}
+                <div className="accent-tile-anchor" ref={customRef}>
+                    {tile(
+                        "custom",
+                        "Custom",
+                        customColor,
+                        () => {
+                            if (accent !== "custom") onChange("custom", customColor);
+                            setPickerOpen(accent !== "custom" || !pickerOpen);
+                        },
+                        <span className="accent-tile-hint">{accent === "custom" ? customColor.toUpperCase() : "Pick a color"}</span>
+                    )}
+                    {pickerOpen && (
+                        <div className="accent-custom-popover" role="dialog" aria-label="Custom accent color">
+                            <ColorPicker color={customColor} onChange={(hex) => onChange("custom", hex)} />
+                            <div className="accent-custom-actions">
+                                <button type="button" className="primary-button" onClick={() => setPickerOpen(false)}>
+                                    Done
+                                </button>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            </div>
         </div>
     );
 };

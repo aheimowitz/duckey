@@ -245,7 +245,7 @@ const AppearanceStep: React.FC<{
                 <div className="welcome-row">
                     <div className="welcome-row-text">
                         <label>Accent color</label>
-                        <span>Duckey green, Ente purple, or your own</span>
+                        <span>Duckey Green, Ente Purple, or your own</span>
                     </div>
                     <AccentPicker
                         accent={settings.accentTheme}
