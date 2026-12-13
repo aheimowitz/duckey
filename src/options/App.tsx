@@ -8,6 +8,7 @@ import { browser, sendMessage } from "@shared/browser";
 import { NEW_ISSUE_URL, REPO_URL, getReviewUrl } from "@shared/links";
 import { applyAccent, useTheme } from "@shared/useTheme";
 import { getBuiltInMappings } from "@shared/domain-matcher";
+import SITE_NAMES from "../data/site-names.json";
 import { biometricLabel, createBiometricCredential, describeBiometricError, isBiometricAvailable } from "@shared/biometric";
 import type { AccentTheme, AuthState, BiometricConfig, Code, CustomDomainMapping, ExtensionSettings, ThemeMode, VaultTimeout } from "@shared/types";
 import { SearchableSelect } from "./SearchableSelect";
@@ -35,6 +36,13 @@ const SECTIONS: { id: SectionId; label: string }[] = [
     { id: "appearance", label: "Appearance" },
     { id: "advanced", label: "Advanced" },
 ];
+
+/** How many built-in sites show before "Show all". */
+const BUILTIN_PREVIEW_COUNT = 20;
+
+/** Proper name for a built-in site key, e.g. "github" -> "GitHub". */
+const siteDisplayName = (key: string): string =>
+    (SITE_NAMES as Record<string, string>)[key] ?? key.charAt(0).toUpperCase() + key.slice(1);
 
 const IDLE_TIMEOUTS: { value: VaultTimeout; label: string }[] = [
     { value: "5", label: "5 min" },
@@ -112,6 +120,7 @@ export const App: React.FC = () => {
     const [addingMapping, setAddingMapping] = useState(false);
     const [builtInSearch, setBuiltInSearch] = useState("");
     const [expandedBuiltIn, setExpandedBuiltIn] = useState<string | null>(null);
+    const [showAllBuiltIn, setShowAllBuiltIn] = useState(false);
 
     // Sites where "Offer to report missed fields" won't ask again
     const [mutedReportSites, setMutedReportSites] = useState(0);
@@ -405,13 +414,15 @@ export const App: React.FC = () => {
     // Filter built-in mappings based on search
     const builtInMappings = getBuiltInMappings();
     const filteredBuiltInMappings = useMemo(() => {
-        if (!builtInSearch.trim()) return Object.entries(builtInMappings);
+        const entries = Object.entries(builtInMappings);
+        if (!builtInSearch.trim()) return entries;
 
-        const query = builtInSearch.toLowerCase();
-        return Object.entries(builtInMappings).filter(([issuer, domains]) => {
+        const query = builtInSearch.toLowerCase().trim();
+        return entries.filter(([issuer, domains]) => {
             return (
-                issuer.toLowerCase().includes(query) ||
-                domains.some((d) => d.toLowerCase().includes(query))
+                issuer.includes(query) ||
+                siteDisplayName(issuer).toLowerCase().includes(query) ||
+                domains.some((d) => d.includes(query))
             );
         });
     }, [builtInMappings, builtInSearch]);
@@ -838,41 +849,61 @@ export const App: React.FC = () => {
                                     className="form-input builtin-search"
                                 />
                             </div>
-                            <div className="builtin-body">
-                                <div className="builtin-grid">
-                                    {filteredBuiltInMappings.map(([issuer, domains]) => {
-                                        const isExpanded = expandedBuiltIn === issuer;
-                                        const extra = domains.length - 3;
-                                        return (
-                                            <button
-                                                key={issuer}
-                                                className={`builtin-card${isExpanded ? " expanded" : ""}`}
-                                                onClick={() => setExpandedBuiltIn(isExpanded ? null : issuer)}
-                                                aria-expanded={extra > 0 ? isExpanded : undefined}
-                                                title={domains.join(", ")}
-                                            >
-                                                <span className="builtin-issuer">
-                                                    <span className="builtin-initial" aria-hidden="true">
-                                                        {issuer.charAt(0).toUpperCase()}
-                                                    </span>
-                                                    {issuer.charAt(0).toUpperCase() + issuer.slice(1)}
-                                                </span>
-                                                <span className="builtin-domains">
-                                                    {(isExpanded ? domains : domains.slice(0, 3)).map((domain) => (
-                                                        <span key={domain} className="domain-tag">
-                                                            {domain}
-                                                        </span>
-                                                    ))}
-                                                    {!isExpanded && extra > 0 && (
-                                                        <span className="domain-tag more">+{extra} more</span>
-                                                    )}
-                                                </span>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                                {filteredBuiltInMappings.length === 0 && <p className="empty-state">No matches.</p>}
-                            </div>
+                            {(() => {
+                                const searching = builtInSearch.trim() !== "";
+                                const visible =
+                                    searching || showAllBuiltIn
+                                        ? filteredBuiltInMappings
+                                        : filteredBuiltInMappings.slice(0, BUILTIN_PREVIEW_COUNT);
+                                const hidden = filteredBuiltInMappings.length - visible.length;
+                                return (
+                                    <>
+                                        {visible.length > 0 ? (
+                                            <ul className="builtin-list">
+                                                {visible.map(([issuer, domains]) => {
+                                                    const isExpanded = expandedBuiltIn === issuer;
+                                                    const expandable = domains.length > 2 || domains.join(", ").length > 30;
+                                                    const content = (
+                                                        <>
+                                                            <span className="builtin-name">{siteDisplayName(issuer)}</span>
+                                                            <span className="builtin-domains">{domains.join(", ")}</span>
+                                                            {expandable && (
+                                                                <svg className="builtin-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                                                    <path d="M6 9l6 6 6-6" />
+                                                                </svg>
+                                                            )}
+                                                        </>
+                                                    );
+                                                    return (
+                                                        <li key={issuer} className={`builtin-row${isExpanded ? " expanded" : ""}`}>
+                                                            {expandable ? (
+                                                                <button
+                                                                    className="builtin-row-main"
+                                                                    onClick={() => setExpandedBuiltIn(isExpanded ? null : issuer)}
+                                                                    aria-expanded={isExpanded}
+                                                                >
+                                                                    {content}
+                                                                </button>
+                                                            ) : (
+                                                                <div className="builtin-row-main">{content}</div>
+                                                            )}
+                                                        </li>
+                                                    );
+                                                })}
+                                            </ul>
+                                        ) : (
+                                            <p className="empty-state">No matches.</p>
+                                        )}
+                                        {!searching && (hidden > 0 || showAllBuiltIn) && (
+                                            <div className="builtin-footer">
+                                                <button className="link-button" onClick={() => setShowAllBuiltIn(!showAllBuiltIn)}>
+                                                    {showAllBuiltIn ? "Show fewer" : `Show all ${filteredBuiltInMappings.length}`}
+                                                </button>
+                                            </div>
+                                        )}
+                                    </>
+                                );
+                            })()}
                         </Card>
                     </Section>
                 )}
