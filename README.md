@@ -136,7 +136,7 @@ When you visit a page with a 2FA code field:
 2. A Duckey icon appears in the field
 3. Click the icon to see the codes that match the site, and click one to fill it
 
-With "Auto-fill single match" on, a single matching code is filled automatically.
+With "Fill automatically when one code matches" on, a single matching code is filled automatically.
 
 Duckey matches codes to websites using each code's issuer name, built-in domain mappings for common services, and any custom mappings you add in settings.
 

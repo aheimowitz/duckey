@@ -734,7 +734,7 @@ const AuthPromptDropdown: React.FC<AuthPromptDropdownProps> = ({
             <div style={styles.body}>
                 <p style={styles.message}>
                     {needsLogin
-                        ? "Sign in to your Ente account to autofill 2FA codes."
+                        ? "Log in to your Ente account to autofill 2FA codes."
                         : "Vault Locked — Click to unlock in extension"}
                 </p>
                 <button

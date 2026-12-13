@@ -13,7 +13,7 @@ import type {
     ExtensionResponse,
 } from "@shared/types";
 import { getAuthState, login, lock, logout, unlock, setPin, removePin, unlockWithPin, setPinLockOnRestart, enableBiometric, disableBiometric, unlockWithBiometric } from "./auth";
-import { settingsStorage, authStorage, customMappingsStorage, welcomeStorage } from "./storage";
+import { settingsStorage, authStorage, codesStorage, customMappingsStorage, welcomeStorage } from "./storage";
 import { getCodes, getTimeOffset, syncCodes, createCode, updateCode, deleteCode } from "./sync";
 import { scanQRFromPage } from "./qr-scanner";
 import { getProblemReport, startProblemReport } from "./report";
@@ -361,7 +361,8 @@ const handleMessage = async (
         case "GET_CODES": {
             const codes = await getCodes(message.forceSync);
             const timeOffset = await getTimeOffset();
-            return { success: true, data: { codes, timeOffset } };
+            const lastSync = await codesStorage.getSyncTimestamp();
+            return { success: true, data: { codes, timeOffset, lastSync } };
         }
 
         case "GET_CODES_FOR_DOMAIN": {

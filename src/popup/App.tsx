@@ -1172,7 +1172,7 @@ export const App: React.FC = () => {
                         <>
                             <div className="auth-description">
                                 {pinRequiresPassword
-                                    ? "Master password required after browser restart."
+                                    ? "Ente password required after browser restart."
                                     : "Enter your password to unlock your auth codes."}
                             </div>
                             <form

@@ -52,7 +52,7 @@ export const applyAccent = (accent: AccentTheme, customColor: string): void => {
  * - Listens for system preference changes
  * - Applies the accent class; `forceAccent` overrides the user's setting
  */
-export const useTheme = (forceAccent?: AccentTheme): {
+export const useTheme = (forceAccent?: AccentTheme, themeOverride?: ThemeMode): {
     theme: ThemeMode;
     resolvedTheme: ResolvedTheme;
     accent: AccentTheme;
@@ -61,7 +61,9 @@ export const useTheme = (forceAccent?: AccentTheme): {
     const [systemPreference, setSystemPreference] = useState<ResolvedTheme>(
         getSystemPreference
     );
-    const [theme, setTheme] = useState<ThemeMode>("system");
+    const [storedTheme, setTheme] = useState<ThemeMode>("system");
+    // A page that changes the theme live passes its current choice here
+    const theme = themeOverride ?? storedTheme;
     const [accentSetting, setAccentSetting] = useState<AccentTheme>("duckey");
     const [customColor, setCustomColor] = useState("#2F6FDE");
     const accent = forceAccent ?? accentSetting;
