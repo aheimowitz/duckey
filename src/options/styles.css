@@ -362,10 +362,6 @@ button {
 }
 
 .section-header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 16px;
     margin-bottom: 8px;
 }
 
@@ -1275,12 +1271,6 @@ button {
 .cancel-button:hover {
     color: var(--text-primary);
     border-color: var(--text-faint);
-}
-
-.with-icon {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
 }
 
 .primary-button:disabled,
