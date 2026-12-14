@@ -3,7 +3,7 @@
  */
 import { deriveBiometricKey, deriveKey, decryptBoxBytes, decryptBox, encryptBox, generateSalt, fromB64, toB64, stringToB64, b64ToString } from "@shared/crypto";
 import { clearPopupState } from "@shared/popup-draft";
-import type { AuthState, KeyAttributes } from "@shared/types";
+import type { AuthState, BiometricConfig, KeyAttributes } from "@shared/types";
 import { authStorage, biometricStorage, clearAccountData, codesStorage, pinStorage } from "./storage";
 
 // Argon2id interactive parameters — fast enough for UX, slow enough for brute-force cost
@@ -34,7 +34,12 @@ export const getAuthState = async (): Promise<AuthState> => {
         pinRequiresPassword,
         pinLockOnRestart: isLockOnRestart,
         biometric: biometric
-            ? { credentialId: biometric.credentialId, prfSalt: biometric.prfSalt }
+            ? {
+                  credentialId: biometric.credentialId,
+                  prfSalt: biometric.prfSalt,
+                  attachment: biometric.attachment,
+                  transports: biometric.transports,
+              }
             : undefined,
     };
 };
@@ -291,19 +296,17 @@ export const hasPIN = async (): Promise<boolean> => {
 
 /**
  * Turn on biometric unlock: wrap the master key with a key derived from the
- * platform authenticator's PRF output. The vault must be unlocked.
+ * authenticator's PRF output (the device's own, a security key or a phone).
+ * The vault must be unlocked.
  */
-export const enableBiometric = async (
-    credentialId: string,
-    prfSalt: string,
-    prfOutput: string
-): Promise<void> => {
+export const enableBiometric = async (config: BiometricConfig, prfOutput: string): Promise<void> => {
     const masterKey = await authStorage.getMasterKey();
     if (!masterKey) throw new Error("Vault must be unlocked to turn on biometric unlock");
 
     const wrapKey = await deriveBiometricKey(prfOutput);
     const { encryptedData, nonce } = await encryptBox(masterKey, wrapKey);
-    await biometricStorage.set({ credentialId, prfSalt, encryptedData, nonce });
+    const { credentialId, prfSalt, attachment, transports } = config;
+    await biometricStorage.set({ credentialId, prfSalt, attachment, transports, encryptedData, nonce });
 };
 
 /**
