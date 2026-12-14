@@ -176,22 +176,21 @@ export const App: React.FC = () => {
         isBiometricAvailable().then(setBiometricAvailable).catch(() => setBiometricAvailable(false));
     }, []);
 
-    // Turn on biometric unlock: create a platform credential and wrap the master key with its PRF output
+    // Turn on biometric unlock: create a credential (device, security key or phone) and wrap the master key with its PRF output
     const handleEnableBiometric = async () => {
         setBiometricError(null);
         setBiometricBusy(true);
         try {
-            const { credentialId, prfSalt, prfOutput } = await createBiometricCredential(authState?.email ?? "");
+            const { prfOutput, ...config } = await createBiometricCredential(authState?.email ?? "");
             const res = await sendMessage<{ success: boolean; error?: string }>({
                 type: "ENABLE_BIOMETRIC",
-                credentialId,
-                prfSalt,
+                ...config,
                 prfOutput,
             });
             if (res.success) {
-                setBiometric({ credentialId, prfSalt });
+                setBiometric(config);
             } else {
-                setBiometricError(res.error || `Couldn't turn on ${biometricLabel()}`);
+                setBiometricError(res.error || `Couldn't turn on ${biometricLabel(config)}`);
             }
         } catch (e) {
             setBiometricError(describeBiometricError(e));
@@ -206,7 +205,7 @@ export const App: React.FC = () => {
         if (res.success) {
             setBiometric(undefined);
         } else {
-            setBiometricError(res.error || `Couldn't turn off ${biometricLabel()}`);
+            setBiometricError(res.error || `Couldn't turn off ${biometricLabel(biometric)}`);
         }
     };
 
@@ -436,8 +435,13 @@ export const App: React.FC = () => {
 
     const isLoggedIn = !!authState?.isLoggedIn;
     const section: SectionId = hashSection ?? SECTIONS[0]!.id;
-    const bioLabel = biometricLabel();
-    const bioTitle = bioLabel.charAt(0).toUpperCase() + bioLabel.slice(1);
+    // Once set up, name what was set up; before, the device's own authenticator (if any) or a security key
+    const bioLabel = biometricLabel(biometric);
+    const bioTitle = biometric
+        ? bioLabel.charAt(0).toUpperCase() + bioLabel.slice(1)
+        : bioLabel === "security key"
+          ? "Security key"
+          : `${bioLabel} or security key`;
     const syncMinutes = settings.syncInterval;
 
     const navItem = (s: { id: SectionId; label: string }) => (
@@ -634,7 +638,7 @@ export const App: React.FC = () => {
                                 title={bioTitle}
                                 on={!!biometric}
                                 icon={<path d="M12 11v3M8.5 8.5a5 5 0 0 1 8.5 3.5c0 2.5-.5 4.5-1.5 6.5M7 12a5 5 0 0 1 .4-2M7 15c0 1.5-.3 3-1 4.5M12 7a5 5 0 0 0-1 .1M12 14c0 2.5-.6 4.6-1.8 6.5M4 9.5a8.5 8.5 0 0 1 15.5-3" />}
-                                description="Uses this device's sign-in. Your key never leaves this device and is never sent to Ente."
+                                description="Uses this device's sign-in, a security key or your phone. Your key never leaves your device and is never sent to Ente."
                             >
                                 {/* Turning on needs the unlocked master key; turning off doesn't */}
                                 {!biometric && !authState?.isUnlocked && (
@@ -644,7 +648,9 @@ export const App: React.FC = () => {
                                     <p className="method-note">Not available in this browser or on this device.</p>
                                 )}
                                 {!biometric && authState?.isUnlocked && biometricAvailable && (
-                                    <p className="method-note">{bioTitle} may ask you to confirm twice while setting up.</p>
+                                    <p className="method-note">
+                                        Your browser lets you choose {bioLabel === "security key" ? "a security key or your phone" : `${bioLabel}, a security key or your phone`}. It may ask you to confirm twice while setting up. Security keys need a PIN or fingerprint.
+                                    </p>
                                 )}
                                 {biometricError && <p className="method-error">{biometricError}</p>}
                                 {(biometric || (authState?.isUnlocked && biometricAvailable)) && (
@@ -662,7 +668,7 @@ export const App: React.FC = () => {
                                                 disabled={biometricBusy}
                                                 onClick={() => handleEnableBiometric().catch(console.error)}
                                             >
-                                                {biometricBusy ? `Waiting for ${bioLabel}...` : `Set up ${bioLabel}`}
+                                                {biometricBusy ? "Waiting for your authenticator..." : "Set up"}
                                             </button>
                                         )}
                                     </div>

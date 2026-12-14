@@ -425,8 +425,9 @@ export const pinStorage = {
 
 /**
  * Biometric unlock data. The master key is wrapped with a key derived from the
- * platform authenticator's PRF output, which only Windows Hello / Touch ID can
- * produce after verifying the user, so it is kept on disk across restarts.
+ * authenticator's PRF output, which only that authenticator (Windows Hello,
+ * Touch ID, a security key or a phone) can produce after verifying the user,
+ * so it is kept on disk across restarts.
  */
 export interface BiometricData extends BiometricConfig {
     encryptedData: string;

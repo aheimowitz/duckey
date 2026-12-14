@@ -565,7 +565,7 @@ export const App: React.FC = () => {
         isBiometricAvailable().then(setBiometricAvailable).catch(() => setBiometricAvailable(false));
     }, []);
 
-    // Handle unlock with Windows Hello / Touch ID
+    // Handle unlock with Windows Hello / Touch ID, a security key or a phone
     const handleBiometricUnlock = async () => {
         if (!biometric) return;
         if (isInToolbarPopup()) {
@@ -590,7 +590,7 @@ export const App: React.FC = () => {
                 setError(response.error || "Biometric unlock failed");
             }
         } catch (e) {
-            setError(describeBiometricError(e));
+            setError(describeBiometricError(e, biometric));
         } finally {
             setBiometricBusy(false);
             setUnlocking(false);
@@ -1115,9 +1115,9 @@ export const App: React.FC = () => {
                                     {biometricBusy ? (
                                         <>
                                             <span className="button-spinner" aria-hidden="true" />
-                                            Waiting for {biometricLabel()}...
+                                            Waiting for {biometricLabel(biometric)}...
                                         </>
-                                    ) : `Unlock with ${biometricLabel()}`}
+                                    ) : `Unlock with ${biometricLabel(biometric)}`}
                                 </button>
                             </div>
                             <div className="auth-divider">or</div>

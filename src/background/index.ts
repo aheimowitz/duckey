@@ -558,7 +558,8 @@ const handleMessage = async (
         case "ENABLE_BIOMETRIC": {
             if (!isFromExtensionPage(sender)) return { success: false, error: "Not allowed" };
             try {
-                await enableBiometric(message.credentialId, message.prfSalt, message.prfOutput);
+                const { credentialId, prfSalt, attachment, transports, prfOutput } = message;
+                await enableBiometric({ credentialId, prfSalt, attachment, transports }, prfOutput);
                 return { success: true };
             } catch (e) {
                 return { success: false, error: e instanceof Error ? e.message : "Failed to turn on biometric unlock" };

@@ -176,7 +176,7 @@ export type ExtensionMessage =
     | { type: "SET_PIN"; pin: string; lockOnRestart?: boolean }
     | { type: "SET_PIN_LOCK_ON_RESTART"; lockOnRestart: boolean }
     | { type: "REMOVE_PIN" }
-    | { type: "ENABLE_BIOMETRIC"; credentialId: string; prfSalt: string; prfOutput: string }
+    | ({ type: "ENABLE_BIOMETRIC"; prfOutput: string } & BiometricConfig)
     | { type: "DISABLE_BIOMETRIC" }
     | { type: "UNLOCK_WITH_BIOMETRIC"; prfOutput: string }
     | { type: "GET_AUTH_STATE" }
@@ -231,6 +231,14 @@ export interface BiometricConfig {
     credentialId: string;
     /** PRF input, base64 */
     prfSalt: string;
+    /**
+     * "platform" for the device's own authenticator (Windows Hello, Touch ID),
+     * "cross-platform" for a security key or phone. Missing on setups from
+     * before security keys were allowed, which were all platform.
+     */
+    attachment?: "platform" | "cross-platform";
+    /** Transports the authenticator reported at setup, such as usb, nfc, hybrid or internal */
+    transports?: string[];
 }
 
 /**
