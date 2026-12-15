@@ -562,7 +562,7 @@ const Dropdown: React.FC<DropdownProps> = ({
             </div>
             <div style={styles.list}>
                 {matches.length === 0 ? (
-                    <div style={styles.empty}>No matching codes found</div>
+                    <div style={styles.empty}>No code is linked to this site yet</div>
                 ) : (
                     matches.map(({ code }) => (
                         <div
@@ -613,7 +613,7 @@ const Dropdown: React.FC<DropdownProps> = ({
                         setView("search");
                     }}
                 >
-                    Search all codes
+                    Pick a code for this site
                 </button>
             )}
         </div>

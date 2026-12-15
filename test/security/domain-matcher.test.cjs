@@ -90,3 +90,24 @@ test("automatic filling requires HTTPS and explicit opt-in", () => {
         assert.equal(canAutomaticallyFill(url, true), false);
     }
 });
+
+test("linking a site to a code makes that code match it, and only that site", async () => {
+    const store = {};
+    const load = createLoader({ "@shared/browser": { browser: { storage: { local: {
+        get: async (key) => (typeof key === "string" ? { [key]: store[key] } : { ...store }),
+        set: async (items) => Object.assign(store, items),
+        remove: async () => {},
+    } } } } });
+    const { customMappingsStorage } = load("src/background/storage.ts");
+    const matcher = load("src/shared/domain-matcher.ts");
+    const codes = [code("Vaultwarden"), code("Other")];
+    matcher.setCustomMappings([]);
+    assert.equal(matcher.matchCodesToDomain(codes, "vault.vaultwarden.org").length, 0);
+
+    await customMappingsStorage.addMapping({ domain: "vault.vaultwarden.org", issuer: "Vaultwarden" });
+    matcher.setCustomMappings(await customMappingsStorage.getMappings());
+    const matches = matcher.matchCodesToDomain(codes, "vault.vaultwarden.org");
+    assert.deepEqual(Array.from(matches, (m) => m.code.issuer), ["Vaultwarden"]);
+    assert.equal(matcher.matchCodesToDomain(codes, "vaultwarden.org").length, 0);
+    assert.equal(matcher.matchCodesToDomain(codes, "vault.vaultwarden.org.evil.test").length, 0);
+});

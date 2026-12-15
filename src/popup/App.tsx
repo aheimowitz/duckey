@@ -119,6 +119,9 @@ export const App: React.FC = () => {
     // Site the popup was opened over, and its matching codes' confidence by id
     const [siteHost, setSiteHost] = useState<string | null>(null);
     const [siteMatches, setSiteMatches] = useState<Map<string, number>>(new Map());
+    // Bumped after a site is linked to a code, so the matches are asked for again
+    const [siteMatchVersion, setSiteMatchVersion] = useState(0);
+    const [siteNotice, setSiteNotice] = useState<string | null>(null);
     const [password, setPassword] = useState("");
     const [pin, setPin] = useState("");
     const [usePinUnlock, setUsePinUnlock] = useState(true);
@@ -444,7 +447,32 @@ export const App: React.FC = () => {
         return () => {
             cancelled = true;
         };
-    }, [siteHost, codes]);
+    }, [siteHost, codes, siteMatchVersion]);
+
+    // One-click custom mapping: use this code for the site the popup is open over
+    const handleLinkSite = async (code: Code) => {
+        if (!siteHost) return;
+        try {
+            const response = await sendMessage<{ success: boolean; error?: string }>({
+                type: "ADD_CUSTOM_MAPPING",
+                mapping: { domain: siteHost, issuer: code.issuer },
+            });
+            setSiteNotice(
+                response.success
+                    ? `${code.issuer} will now be suggested for ${siteHost}`
+                    : response.error || "Couldn't save the site"
+            );
+            if (response.success) setSiteMatchVersion((v) => v + 1);
+        } catch (e) {
+            setSiteNotice(e instanceof Error ? e.message : "Couldn't save the site");
+        }
+    };
+
+    useEffect(() => {
+        if (!siteNotice) return;
+        const timer = setTimeout(() => setSiteNotice(null), 4000);
+        return () => clearTimeout(timer);
+    }, [siteNotice]);
 
     // Filter and sort codes when search query, tag, or sort order changes
     useEffect(() => {
@@ -1400,6 +1428,7 @@ export const App: React.FC = () => {
             )}
 
             <div className="codes-list">
+                {siteNotice && <div className="codes-section-label" role="status">{siteNotice}</div>}
                 {filteredCodes.length === 0 ? (
                     <div className="empty-state">
                         <div className="empty-state-icon">🔐</div>
@@ -1439,6 +1468,8 @@ export const App: React.FC = () => {
                                     hidden={hideCodes}
                                     onEdit={handleEditCode}
                                     onPin={handlePinCode}
+                                    onLinkSite={siteHost && !isSiteMatch ? handleLinkSite : undefined}
+                                    linkSiteLabel={siteHost ? `Use for ${siteHost}` : undefined}
                                 />
                             </div>
                             </React.Fragment>
