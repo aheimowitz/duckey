@@ -39,6 +39,7 @@ const harness = (hooks = {}) => {
             getSyncTimestamp: async () => state.timestamp,
             setSyncTimestamp: async (value) => { state.timestamp = value; },
         },
+        biometricStorage: { get: async () => undefined },
         settingsStorage: { getSettings: async () => ({ syncInterval: 5 }) },
         pinStorage: {
             hasPIN: async () => state.pin,
@@ -158,7 +159,7 @@ test("password derivation started before lock cannot unlock afterward", { timeou
     await deriving.promise;
     await auth.lock();
     finish.resolve();
-    assert.equal(await pending, false);
+    assert.equal(await pending, "cancelled");
     assert.equal(state.masterKey, undefined);
     assert.equal(state.keyWrites, 0);
 });
@@ -185,7 +186,11 @@ test("reads fail closed for the whole duration of a clear transition", { timeout
     const session = load("src/background/vault-session.ts");
     const clear = session.transitionVaultSession(async () => { clearing.resolve(); await finish.promise; });
     await clearing.promise;
-    assert.equal((await auth.getAuthState()).isUnlocked, false);
+    const during = await auth.getAuthState();
+    assert.equal(during.isUnlocked, false);
+    // A transition must not make a logged-in user look logged out
+    assert.equal(during.isLoggedIn, true);
+    assert.equal(during.hasPIN, true);
     assert.equal((await sync.getCodes()).length, 0);
     finish.resolve();
     await clear;
@@ -201,4 +206,32 @@ test("a failed write does not break the next clear barrier", { timeout: 3000 }, 
     await auth.logout();
     assert.equal(state.masterKey, undefined);
     assert.equal(state.codes, undefined);
+});
+
+test("a wrong password is reported as invalid, not cancelled", { timeout: 3000 }, async () => {
+    const { auth } = harness({ deriveKey: async () => { throw new Error("synthetic bad password"); } });
+    assert.equal(await auth.unlock("dummy-password"), "invalid");
+});
+
+test("a correct password unlocks", { timeout: 3000 }, async () => {
+    const { state, auth } = harness();
+    state.masterKey = undefined;
+    assert.equal(await auth.unlock("dummy-password"), "unlocked");
+    assert.equal(state.masterKey, "dummy-master-a");
+});
+
+test("a write that already ran is reported as done even if a lock follows", { timeout: 3000 }, async () => {
+    const writing = deferred(), finishWrite = deferred();
+    const { state, auth, load } = harness();
+    const session = load("src/background/vault-session.ts");
+    const commit = session.commitVaultWrite(session.vaultGeneration(), async () => {
+        writing.resolve();
+        await finishWrite.promise;
+    });
+    await writing.promise;
+    const lock = auth.lock();
+    finishWrite.resolve();
+    assert.equal(await commit, true);
+    await lock;
+    assert.equal(state.masterKey, undefined);
 });

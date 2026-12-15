@@ -211,8 +211,19 @@ export const App: React.FC = () => {
                     } else {
                         // User is authenticated - refresh codes from background
                         // (they may have changed since cache was written)
-                        const freshCodes = await loadCodes(false);
-                        if (!freshCodes || generation !== vaultGenerationRef.current) return;
+                        const freshCodes = await loadCodes();
+                        if (generation !== vaultGenerationRef.current) return;
+                        if (!freshCodes) {
+                            // The background may be restarting or the vault state
+                            // changed mid-request: retry, then fall back to a view
+                            // instead of staying on the loading screen.
+                            if (retries > 0) {
+                                await new Promise(r => setTimeout(r, 100));
+                                return checkAuth(retries - 1);
+                            }
+                            setView("unlock");
+                            return;
+                        }
                         const restored = await restoreDraft(freshCodes, generation);
                         if (generation !== vaultGenerationRef.current) return;
                         if (!restored) setView("codes");
@@ -350,8 +361,9 @@ export const App: React.FC = () => {
                     setUsePinUnlock(!!pinSet && !reqPass);
                     setBiometric(response.data.biometric);
                     if (isLoggedIn && isUnlocked) {
-                        const freshCodes = await loadCodes(false);
-                        if (freshCodes && generation === vaultGenerationRef.current) setView("codes");
+                        const freshCodes = await loadCodes();
+                        if (generation !== vaultGenerationRef.current) return;
+                        setView(freshCodes ? "codes" : "unlock");
                     } else {
                         setView(isLoggedIn ? "unlock" : "login");
                     }
@@ -508,10 +520,12 @@ export const App: React.FC = () => {
             if (response.success) {
                 // Keep the form busy until the codes are on screen; clearing it
                 // first leaves a half-reset form visible while codes load
+                // The secret is no longer needed once the background accepted it;
+                // clear it before anything else can change the view or generation
+                setPassword("");
                 setUnlockStatus("Loading codes...");
                 if (!(await loadCodes())) return;
                 setView("codes");
-                setPassword("");
             } else {
                 setError(response.error || "Invalid password");
             }
@@ -540,10 +554,10 @@ export const App: React.FC = () => {
             });
 
             if (response.success) {
+                setPin("");
                 setUnlockStatus("Loading codes...");
                 if (!(await loadCodes())) return;
                 setView("codes");
-                setPin("");
             } else {
                 setPin("");
                 setError(response.error || "Incorrect PIN");

@@ -17,7 +17,12 @@ const serialize = <T>(operation: () => Promise<T>): Promise<T> => {
     return next;
 };
 
-/** A clear waits for already-started writes; later stale writes are skipped. */
+/**
+ * A clear waits for already-started writes; later stale writes are skipped.
+ * Resolves false only when the write was skipped. A write that ran is reported
+ * as done even if a clear started meanwhile: that clear is queued behind it and
+ * removes the result, so no secret survives and the caller isn't told it failed.
+ */
 export const commitVaultWrite = (
     expected: number,
     operation: () => Promise<void>
@@ -25,7 +30,7 @@ export const commitVaultWrite = (
     serialize(async () => {
         if (!isCurrentVaultSession(expected)) return false;
         await operation();
-        return isCurrentVaultSession(expected);
+        return true;
     });
 
 /** Invalidate synchronously, before the first storage operation can yield. */

@@ -16,7 +16,8 @@ const PIN_MEM_LIMIT = 67108864; // crypto_pwhash_MEMLIMIT_INTERACTIVE (64 MB)
  */
 export const getAuthState = async (): Promise<AuthState> => {
     const generation = vaultGeneration();
-    if (!isCurrentVaultSession(generation)) return { isLoggedIn: false, isUnlocked: false, hasPIN: false };
+    // During a lock/logout transition the vault reads as locked, but what is
+    // stored (login, PIN) is still reported so the popup shows the right form.
     const [token, masterKey, email, hasPINValue, isLockOnRestart, isPinReady, biometric] = await Promise.all([
         authStorage.getToken(),
         authStorage.getMasterKey(),
@@ -31,7 +32,7 @@ export const getAuthState = async (): Promise<AuthState> => {
 
     const current = isCurrentVaultSession(generation);
     return {
-        isLoggedIn: current && !!token,
+        isLoggedIn: !!token,
         isUnlocked: current && !!masterKey,
         email,
         hasPIN: hasPINValue,
@@ -58,7 +59,7 @@ export const login = async (
     masterKey?: string
 ): Promise<void> => {
     await transitionVaultSession(async () => {
-        await clearAccountData();
+        await clearAccountData({ keepDomainMappings: true });
         await authStorage.setToken(token);
         await authStorage.setKeyAttributes(keyAttributes);
         await authStorage.setEmail(email);
@@ -69,7 +70,9 @@ export const login = async (
 /**
  * Unlock the vault by deriving the master key from the password.
  */
-export const unlock = async (password: string): Promise<boolean> => {
+export type UnlockResult = "unlocked" | "invalid" | "cancelled";
+
+export const unlock = async (password: string): Promise<UnlockResult> => {
     const generation = vaultGeneration();
     const keyAttributes = await authStorage.getKeyAttributes();
     if (!keyAttributes) {
@@ -99,26 +102,36 @@ export const unlock = async (password: string): Promise<boolean> => {
         // Verify by checking against the hash (optional, depends on backend)
         // For now, we assume successful decryption means correct password
 
-        return await commitVaultWrite(generation, async () => {
+        // The Argon2id derivation for the session PIN runs here, outside the
+        // commit queue, so a lock or logout never waits behind it.
+        const sessionPin = (await pinStorage.isLockOnRestart())
+            ? await prepareSessionPin(masterKey)
+            : undefined;
+
+        const committed = await commitVaultWrite(generation, async () => {
             await authStorage.setMasterKey(masterKey);
             await pinStorage.resetFailedAttempts();
-            if (await pinStorage.isLockOnRestart()) {
-                await restoreSessionPin(masterKey);
+            if (sessionPin) {
+                await pinStorage.setSessionPin(sessionPin.encryptedData, sessionPin.nonce, sessionPin.salt);
             }
         });
+        return committed ? "unlocked" : "cancelled";
     } catch (e) {
         console.error("Failed to unlock:", e);
-        return false;
+        return isCurrentVaultSession(generation) ? "invalid" : "cancelled";
     }
 };
 
 /**
- * Restore in-memory session PIN using masterKey when lockOnRestart is active.
+ * Derive the in-memory session PIN box from the wrapped PIN when lockOnRestart
+ * is active. Slow (Argon2id) and write-free: commit the result separately.
  */
-export const restoreSessionPin = async (masterKey: string): Promise<void> => {
+const prepareSessionPin = async (
+    masterKey: string
+): Promise<{ encryptedData: string; nonce: string; salt: string } | undefined> => {
     try {
         const wrapped = await pinStorage.getWrappedPin();
-        if (!wrapped) return;
+        if (!wrapped) return undefined;
 
         const pinB64 = await decryptBox(
             { encryptedData: wrapped.encryptedData, nonce: wrapped.nonce },
@@ -127,9 +140,10 @@ export const restoreSessionPin = async (masterKey: string): Promise<void> => {
         const pin = await b64ToString(pinB64);
         const pinKey = await deriveKey(pin, wrapped.salt, PIN_OPS_LIMIT, PIN_MEM_LIMIT);
         const { encryptedData, nonce } = await encryptBox(masterKey, pinKey);
-        await pinStorage.setSessionPin(encryptedData, nonce, wrapped.salt);
+        return { encryptedData, nonce, salt: wrapped.salt };
     } catch (e) {
         console.warn("Failed to restore session PIN:", e);
+        return undefined;
     }
 };
 
@@ -344,6 +358,7 @@ export const disableBiometric = async (): Promise<void> => {
 export const unlockWithBiometric = async (
     prfOutput: string
 ): Promise<{ success: boolean; error?: string }> => {
+    const generation = vaultGeneration();
     const data = await biometricStorage.get();
     if (!data) return { success: false, error: "Biometric unlock is not turned on" };
 
@@ -353,7 +368,10 @@ export const unlockWithBiometric = async (
             { encryptedData: data.encryptedData, nonce: data.nonce },
             wrapKey
         );
-        await authStorage.setMasterKey(masterKey);
+        const committed = await commitVaultWrite(generation, async () => {
+            await authStorage.setMasterKey(masterKey);
+        });
+        if (!committed) return { success: false, error: "Vault state changed. Please try again." };
         // A PIN set to need the master password after restart stays unusable:
         // only a password unlock brings it back, as that setting promises
         return { success: true };

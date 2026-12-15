@@ -34,6 +34,11 @@ const mount = (sendMessage) => {
                 storage: { session: { get: async () => ({ codesCache: dummyCodes, timeOffset: 0 }) } },
             },
         },
+        "@shared/biometric": {
+            biometricLabel: () => "", describeBiometricError: () => "",
+            getBiometricPrfOutput: async () => "", isBiometricAvailable: async () => false,
+            isInToolbarPopup: () => false,
+        },
         "@shared/domain-matcher": {},
         "@shared/otp": {},
         "@shared/useTheme": { useTheme() {} },

@@ -330,8 +330,11 @@ const handleMessage = async (
 
         case "UNLOCK": {
             try {
-                const success = await unlock(message.password);
-                if (success) {
+                const result = await unlock(message.password);
+                if (result === "cancelled") {
+                    return { success: false, error: "Vault state changed. Please try again." };
+                }
+                if (result === "unlocked") {
                     // Sync codes after unlocking (don't block on sync failure)
                     syncCodes().catch((syncError) => {
                         console.error("Failed to sync after unlock:", syncError);
