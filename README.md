@@ -141,19 +141,22 @@ When you visit a page with a 2FA code field:
 
 With "Fill automatically when one code matches" on, a single matching code is filled automatically.
 
-Duckey matches codes to websites using each code's issuer name, built-in domain mappings for common services, and any custom mappings you add in settings.
-
+Duckey matches codes to websites using built-in domain mappings for common services, issuers that are themselves a full domain (like `example.com`), and any custom mappings you add in settings. An issuer name on its own is not enough to match an unfamiliar site.
 
 ### Domain matching and automatic filling
 
 New installs require you to choose a code and submit the form yourself. You can
-opt into automatic filling and submission in Settings; automatic filling runs
-only on HTTPS pages. Existing explicit preferences are preserved.
+opt into automatic filling and submission in Settings; both run only on HTTPS
+pages. Preferences you saved earlier (including the older autofill toggle for
+automatic filling) are kept. Installs that never saved a setting now start with
+automatic filling and submitting off.
 
 Matching uses the bundled service-domain mappings, an issuer that is itself a
-full domain, or a custom domain mapping you save. A bare issuer name is not enough
-to authorize a same-name domain under another suffix. For unfamiliar services,
-choose a code manually or add its trusted domain in Settings → Domain Mappings.
+full domain (not a shared suffix such as `github.io` or `co.uk`), or a custom
+domain mapping you save. A bare issuer name is not enough to authorize a
+same-name domain under another suffix, so a code for an unfamiliar service
+(say "Vaultwarden" on vaultwarden.org) no longer matches on its own: choose a
+code manually or add the site in Settings → Site matching.
 
 
 ## Privacy

@@ -695,7 +695,7 @@ export const App: React.FC = () => {
                 {section === "sites" && (
                     <Section
                         title="Site matching"
-                        description="Tell Duckey which code belongs to a site when it can't work it out. A domain covers its subdomains too."
+                        description="Tell Duckey which code belongs to a site when it can't work it out. Duckey no longer guesses from a code's name alone, so add services it doesn't know here. A domain covers its subdomains too."
                     >
                         <Card>
                             <div className="card-header">

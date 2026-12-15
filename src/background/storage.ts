@@ -222,7 +222,7 @@ export const settingsStorage = {
         // Migrate from old autofillEnabled setting if present
         const legacyAutofill = (stored as Record<string, unknown>)?.autofillEnabled as boolean | undefined;
         const showAutofillIcon = stored?.showAutofillIcon ?? legacyAutofill ?? true;
-        const autoFillSingleMatch = stored?.autoFillSingleMatch ?? false;
+        const autoFillSingleMatch = stored?.autoFillSingleMatch ?? legacyAutofill ?? false;
         const autoSubmit = stored?.autoSubmit ?? false;
 
         // Migrate from old lockOnBrowserClose boolean to vaultTimeout

@@ -28,8 +28,11 @@ test("full-domain issuers authorize only that domain and its subdomains", () => 
 test("private suffix tenants do not inherit another tenant's issuer", () => {
     const matcher = createLoader()("src/shared/domain-matcher.ts");
     assert.equal(matcher.matchCodesToDomain([code("trusted.github.io")], "attacker.github.io").length, 0);
-    assert.equal(matcher.matchCodesToDomain([code("github.io")], "attacker.github.io").length, 1);
-    // Explicitly authorizing an entire parent is different from inferring one.
+    // A shared suffix as an issuer would match every tenant, so it matches none
+    for (const issuer of ["github.io", "co.uk", "com.au"]) {
+        assert.equal(matcher.matchCodesToDomain([code(issuer)], `attacker.${issuer}`).length, 0);
+    }
+    assert.equal(matcher.matchCodesToDomain([code("trusted.co.uk")], "login.trusted.co.uk").length, 1);
 });
 
 test("known mappings retain boundary checks and reject phishing suffixes", () => {
@@ -52,15 +55,22 @@ test("custom mappings explicitly authorize an unknown issuer", () => {
     assert.equal(matcher.matchCodesToDomain(codes, "acmesecure.test").length, 0);
 });
 
-test("new and legacy installs require explicit automatic-fill opt-in", async () => {
-    for (const stored of [undefined, { autofillEnabled: true }]) {
-        const load = createLoader({ "@shared/browser": { browser: {
-            storage: { local: { get: async () => ({ settings: stored }) } },
-        } } });
-        const settings = await load("src/background/storage.ts").settingsStorage.getSettings();
-        assert.equal(settings.autoFillSingleMatch, false);
-        assert.equal(settings.autoSubmit, false);
-    }
+test("new installs require explicit automatic-fill opt-in", async () => {
+    const load = createLoader({ "@shared/browser": { browser: {
+        storage: { local: { get: async () => ({ settings: undefined }) } },
+    } } });
+    const settings = await load("src/background/storage.ts").settingsStorage.getSettings();
+    assert.equal(settings.autoFillSingleMatch, false);
+    assert.equal(settings.autoSubmit, false);
+});
+
+test("the legacy autofill opt-in is preserved for automatic filling only", async () => {
+    const load = createLoader({ "@shared/browser": { browser: {
+        storage: { local: { get: async () => ({ settings: { autofillEnabled: true } }) } },
+    } } });
+    const settings = await load("src/background/storage.ts").settingsStorage.getSettings();
+    assert.equal(settings.autoFillSingleMatch, true);
+    assert.equal(settings.autoSubmit, false);
 });
 
 test("existing explicit preferences are preserved", async () => {

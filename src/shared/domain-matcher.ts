@@ -33,6 +33,26 @@ export const getBuiltInMappings = (): Record<string, string[]> => {
 };
 
 /**
+ * Suffixes under which unrelated parties register names. An issuer that is
+ * only such a suffix ("github.io", "co.uk") would match every tenant under it,
+ * so it never authorizes a site by itself; use a custom mapping instead.
+ */
+const SHARED_HOSTING_SUFFIXES = new Set([
+    "github.io", "gitlab.io", "herokuapp.com", "vercel.app", "netlify.app", "pages.dev",
+    "workers.dev", "web.app", "firebaseapp.com", "blogspot.com", "appspot.com",
+    "azurewebsites.net", "cloudfront.net", "amazonaws.com", "onrender.com", "fly.dev",
+]);
+const COUNTRY_SECOND_LEVELS = new Set([
+    "co", "com", "org", "net", "edu", "gov", "ac", "ne", "or", "go", "gen", "firm", "ind", "ltd", "me", "asso",
+]);
+
+const isPublicSuffix = (domain: string): boolean => {
+    if (SHARED_HOSTING_SUFFIXES.has(domain)) return true;
+    const parts = domain.split(".");
+    return parts.length === 2 && parts[1]!.length === 2 && COUNTRY_SECOND_LEVELS.has(parts[0]!);
+};
+
+/**
  * Normalize issuer name for comparison.
  */
 const normalizeIssuer = (issuer: string): string => {
@@ -113,7 +133,7 @@ export const matchCodesToDomain = (
         if (confidence === 0) {
             if (issuer === hostname) {
                 confidence = 1.0;
-            } else if (issuer.includes(".") && domainMatches(hostname, issuer)) {
+            } else if (issuer.includes(".") && !isPublicSuffix(issuer) && domainMatches(hostname, issuer)) {
                 // If issuer itself is a domain (e.g., "example.com") and hostname is a subdomain
                 confidence = 0.95;
             }
