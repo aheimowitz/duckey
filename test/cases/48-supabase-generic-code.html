@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>48. Supabase: field named "code" with a detached label</title>
+    <link rel="stylesheet" href="_shared.css" />
+</head>
+<body>
+    <a class="back" href="../index.html">&larr; Back to index</a>
+    <h1>48. Supabase: field named "code" with a detached label</h1>
+    <div class="expect yes">Should show icon &mdash; the code comes from an authenticator app</div>
+
+    <main>
+        <div>
+            <h2>Two-factor authentication</h2>
+            <p>Enter the authentication code from your two-factor authentication app</p>
+        </div>
+        <div class="flex flex-col gap-5">
+            <form id="sign-in-mfa-form" method="POST" action="#" class="flex flex-col gap-4">
+                <div>
+                    <label for="r1-form-item">Authentication code</label>
+                    <div class="relative" id="r1-form-item" aria-describedby="r1-form-item-description">
+                        <input id="code" name="code" class="single pl-10 font-mono" autocomplete="off" autocorrect="off"
+                            autocapitalize="none" spellcheck="false" placeholder="XXXXXX" value="" />
+                    </div>
+                    <div id="r1-form-item-description">From the authenticator app registered to this account</div>
+                </div>
+                <button type="button">Cancel</button>
+                <button type="submit">Verify</button>
+            </form>
+        </div>
+    </main>
+
+    <p class="hint">
+        Modeled on Supabase's open-source SignInMfaForm.tsx (issue #112). The label and
+        aria-describedby point at the wrapper div, not the input, so neither describes the field.
+    </p>
+</body>
+</html>
