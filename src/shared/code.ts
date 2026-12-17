@@ -149,12 +149,6 @@ export const prettyFormatCode = (code: string): string => {
 };
 
 /**
- * Format a code as dots, keeping its length and grouping.
- */
-export const maskCode = (code: string): string =>
-    prettyFormatCode("•".repeat(code.length));
-
-/**
  * Validate a Base32 secret string.
  * Base32 uses A-Z and 2-7, with optional padding (=).
  * Spaces are allowed and will be stripped.

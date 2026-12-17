@@ -3,7 +3,7 @@
  * Matches the Ente Auth desktop app design.
  */
 import React, { useState, useEffect, useRef } from "react";
-import { maskCode, prettyFormatCode } from "@shared/code";
+import { prettyFormatCode } from "@shared/code";
 import { getProgress, generateOTPs } from "@shared/otp";
 import type { Code } from "@shared/types";
 
@@ -105,7 +105,11 @@ export const CodeCard: React.FC<CodeCardProps> = ({
     }, [revealed]);
 
     const masked = hidden && !revealed;
-    const formatOtp = masked ? maskCode : prettyFormatCode;
+    const renderOtp = (value: string) => {
+        if (masked) return <CodeDots length={value.length} />;
+        const text = prettyFormatCode(value);
+        return hidden ? <span className="code-revealed">{text}</span> : text;
+    };
 
     const handleCardClick = async () => {
         try {
@@ -142,11 +146,11 @@ export const CodeCard: React.FC<CodeCardProps> = ({
                 <div className="code-left">
                     <div className="code-issuer">{code.issuer}</div>
                     <div className="code-account">{code.account || ""}</div>
-                    <div className="code-otp">{formatOtp(displayOtp)}</div>
+                    <div className="code-otp">{renderOtp(displayOtp)}</div>
                 </div>
                 <div className="code-right">
                     <div className="code-next-label">next</div>
-                    <div className="code-next-otp">{formatOtp(displayNextOtp)}</div>
+                    <div className="code-next-otp">{renderOtp(displayNextOtp)}</div>
                 </div>
             </div>
 
@@ -197,6 +201,19 @@ export const CodeCard: React.FC<CodeCardProps> = ({
         </div>
     );
 };
+
+// Dots standing in for a hidden code, grouped like prettyFormatCode
+const CodeDots: React.FC<{ length: number }> = ({ length }) => (
+    <span className="code-dots" role="img" aria-label="Hidden code">
+        {(length === 6 ? [3, 3] : [length]).map((count, group) => (
+            <span key={group} className="code-dots-group">
+                {Array.from({ length: count }, (_, i) => (
+                    <span key={i} className="code-dot" />
+                ))}
+            </span>
+        ))}
+    </span>
+);
 
 // Eye icon (show a hidden code)
 const EyeIcon: React.FC = () => (
