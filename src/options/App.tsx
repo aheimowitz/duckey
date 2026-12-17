@@ -675,6 +675,20 @@ export const App: React.FC = () => {
                                 )}
                             </MethodCard>
                         </div>
+
+                        <h2 className="subsection-title">While unlocked</h2>
+                        <Card>
+                            <Row
+                                title="Hide codes in the popup"
+                                description="Shows dots instead of codes in the toolbar popup. Click a code to copy it and show it for 10 seconds, or until it changes."
+                            >
+                                <Switch
+                                    label="Hide codes in the popup"
+                                    checked={settings.hideCodes}
+                                    onChange={() => handleToggle("hideCodes")}
+                                />
+                            </Row>
+                        </Card>
                     </Section>
                 )}
 
@@ -851,18 +865,6 @@ export const App: React.FC = () => {
                                 customColor={settings.accentCustomColor}
                                 onChange={handleAccentChange}
                             />
-                        </Card>
-                        <Card>
-                            <Row
-                                title="Hide codes in the popup"
-                                description="Shows dots instead of codes in the toolbar popup. Click a code to copy it and show it for 10 seconds, or until it changes."
-                            >
-                                <Switch
-                                    label="Hide codes in the popup"
-                                    checked={settings.hideCodes}
-                                    onChange={() => handleToggle("hideCodes")}
-                                />
-                            </Row>
                         </Card>
                     </Section>
                 )}
