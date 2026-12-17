@@ -90,6 +90,30 @@ const domainMatches = (hostname: string, domain: string): boolean => {
 export const MIN_MATCH_CONFIDENCE = 0.8;
 
 /**
+ * Custom mappings that cover the hostname, narrowed to the ones with the
+ * longest (most specific) mapping domain.
+ */
+const mostSpecificMappings = (hostname: string): CustomDomainMapping[] => {
+    let bestLength = 0;
+    let best: CustomDomainMapping[] = [];
+    for (const mapping of customMappings) {
+        // Normalize here too, so mappings saved as full URLs before
+        // input was normalized still match
+        const mappingDomain = normalizeMappingDomain(mapping.domain);
+        if (mappingDomain === "" || !domainMatches(hostname, mappingDomain)) {
+            continue;
+        }
+        if (mappingDomain.length > bestLength) {
+            bestLength = mappingDomain.length;
+            best = [mapping];
+        } else if (mappingDomain.length === bestLength) {
+            best.push(mapping);
+        }
+    }
+    return best;
+};
+
+/**
  * Match codes to a domain.
  *
  * @param codes The list of codes to search.
@@ -102,6 +126,7 @@ export const matchCodesToDomain = (
 ): DomainMatch[] => {
     const hostname = domain.toLowerCase();
     const matches: DomainMatch[] = [];
+    const specificMappings = mostSpecificMappings(hostname);
 
     for (const code of codes) {
         const issuer = code.issuer.toLowerCase();
@@ -109,24 +134,16 @@ export const matchCodesToDomain = (
         let confidence = 0;
 
         // 0. Check custom mappings FIRST (confidence: 0.99, just below exact match)
-        // Custom mappings match on exact domain or subdomain
-        const customMatch = customMappings.find((mapping) => {
-            // Normalize here too, so mappings saved as full URLs before
-            // input was normalized still match
-            const mappingDomain = normalizeMappingDomain(mapping.domain);
-            // Match if the hostname matches the mapping domain exactly or as subdomain
-            return mappingDomain !== "" && domainMatches(hostname, mappingDomain);
-        });
-
-        if (customMatch) {
-            // Check if this code's issuer matches the custom mapping
-            const mappingIssuerNormalized = normalizeIssuer(customMatch.issuer);
-            if (
-                normalizedIssuer === mappingIssuerNormalized ||
-                code.issuer.toLowerCase() === customMatch.issuer.toLowerCase()
-            ) {
-                confidence = 0.99;
-            }
+        // Only the most specific mapping domain covering this host counts, so
+        // a mapping for login.example.com wins over one for example.com.
+        if (
+            specificMappings.some(
+                (mapping) =>
+                    normalizedIssuer === normalizeIssuer(mapping.issuer) ||
+                    issuer === mapping.issuer.toLowerCase()
+            )
+        ) {
+            confidence = 0.99;
         }
 
         // 1. Exact match (confidence: 1.0)

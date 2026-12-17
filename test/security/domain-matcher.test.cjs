@@ -55,6 +55,22 @@ test("custom mappings explicitly authorize an unknown issuer", () => {
     assert.equal(matcher.matchCodesToDomain(codes, "acmesecure.test").length, 0);
 });
 
+test("the most specific custom mapping wins over a parent-domain mapping", () => {
+    const matcher = createLoader()("src/shared/domain-matcher.ts");
+    const [a, b] = [code("CodeA"), code("CodeB")];
+    for (const order of [["example.com", "login.example.com"], ["login.example.com", "example.com"]]) {
+        matcher.setCustomMappings(order.map((domain) => ({
+            domain, issuer: domain === "example.com" ? "CodeA" : "CodeB", createdAt: 0,
+        })));
+        const ids = (host) => Array.from(matcher.matchCodesToDomain([a, b], host), (m) => m.code.id);
+        assert.deepEqual(ids("login.example.com"), ["CodeB"]);
+        assert.deepEqual(ids("sub.login.example.com"), ["CodeB"]);
+        assert.deepEqual(ids("example.com"), ["CodeA"]);
+        assert.deepEqual(ids("www.example.com"), ["CodeA"]);
+    }
+    matcher.setCustomMappings([]);
+});
+
 test("new installs require explicit automatic-fill opt-in", async () => {
     const load = createLoader({ "@shared/browser": { browser: {
         storage: { local: { get: async () => ({ settings: undefined }) } },
