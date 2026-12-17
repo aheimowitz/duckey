@@ -680,7 +680,7 @@ export const App: React.FC = () => {
                         <Card>
                             <Row
                                 title="Hide codes in the popup"
-                                description="Shows dots instead of codes in the toolbar popup. Click a code to copy it and show it for 10 seconds, or until it changes."
+                                description="Shows dots instead of codes in the toolbar popup. Click a code to copy it without showing it, or use the eye icon to show it for 10 seconds."
                             >
                                 <Switch
                                     label="Hide codes in the popup"

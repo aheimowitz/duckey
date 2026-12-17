@@ -7,7 +7,7 @@ import { maskCode, prettyFormatCode } from "@shared/code";
 import { getProgress, generateOTPs } from "@shared/otp";
 import type { Code } from "@shared/types";
 
-/** Longest a hidden code stays visible after a click; it hides sooner if the code changes. */
+/** How long a hidden code stays visible once shown. */
 const REVEAL_MS = 10_000;
 
 interface CodeCardProps {
@@ -15,7 +15,7 @@ interface CodeCardProps {
     timeOffset: number;
     otp: string;
     nextOtp: string;
-    /** Mask the code until it is clicked */
+    /** Mask the code until it is shown with the eye button */
     hidden?: boolean;
     onEdit?: (code: Code) => void;
     onPin?: (code: Code) => void;
@@ -32,7 +32,6 @@ export const CodeCard: React.FC<CodeCardProps> = ({
 }) => {
     const [copied, setCopied] = useState(false);
     const [revealed, setRevealed] = useState(false);
-    const revealTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const progressBarRef = useRef<HTMLDivElement>(null);
 
     // Local OTP state that updates at period boundaries (synced with progress bar)
@@ -68,7 +67,6 @@ export const CodeCard: React.FC<CodeCardProps> = ({
                 const [newOtp, newNextOtp] = generateOTPs(code, timeOffset);
                 setDisplayOtp(newOtp);
                 setDisplayNextOtp(newNextOtp);
-                setRevealed(false);
             }
 
             // Only trigger re-render when warning state actually changes
@@ -99,20 +97,17 @@ export const CodeCard: React.FC<CodeCardProps> = ({
         setDisplayNextOtp(nextOtp);
     }, [otp, nextOtp]);
 
-    useEffect(() => () => clearTimeout(revealTimer.current), []);
-
-    // Show a hidden code until the timer ends or the code changes; clicking again restarts the countdown
-    const reveal = () => {
-        setRevealed(true);
-        clearTimeout(revealTimer.current);
-        revealTimer.current = setTimeout(() => setRevealed(false), REVEAL_MS);
-    };
+    // Hide a shown code again after a while
+    useEffect(() => {
+        if (!revealed) return;
+        const timer = setTimeout(() => setRevealed(false), REVEAL_MS);
+        return () => clearTimeout(timer);
+    }, [revealed]);
 
     const masked = hidden && !revealed;
     const formatOtp = masked ? maskCode : prettyFormatCode;
 
     const handleCardClick = async () => {
-        if (hidden) reveal();
         try {
             await navigator.clipboard.writeText(displayOtp);
             setCopied(true);
@@ -126,7 +121,6 @@ export const CodeCard: React.FC<CodeCardProps> = ({
         <div
             className={`code-card ${copied ? "copied" : ""}`}
             onClick={handleCardClick}
-            title={masked ? "Click to copy and show" : undefined}
         >
             {/* Progress bar at top */}
             <div
@@ -157,8 +151,20 @@ export const CodeCard: React.FC<CodeCardProps> = ({
             </div>
 
             {/* Action buttons (visible on hover) */}
-            {(onEdit || onPin) && (
+            {(hidden || onEdit || onPin) && (
                 <div className="code-actions">
+                    {hidden && (
+                        <button
+                            className="code-action-button"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                setRevealed((prev) => !prev);
+                            }}
+                            title={masked ? "Show code" : "Hide code"}
+                        >
+                            {masked ? <EyeIcon /> : <EyeOffIcon />}
+                        </button>
+                    )}
                     {onPin && (
                         <button
                             className={`code-action-button ${code.codeDisplay?.pinned ? "active" : ""}`}
@@ -191,6 +197,40 @@ export const CodeCard: React.FC<CodeCardProps> = ({
         </div>
     );
 };
+
+// Eye icon (show a hidden code)
+const EyeIcon: React.FC = () => (
+    <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+    >
+        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+        <circle cx="12" cy="12" r="3" />
+    </svg>
+);
+
+// Crossed-out eye icon (hide it again)
+const EyeOffIcon: React.FC = () => (
+    <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+    >
+        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+        <line x1="1" y1="1" x2="23" y2="23" />
+    </svg>
+);
 
 // Pin icon
 const PinIcon: React.FC = () => (
