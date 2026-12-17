@@ -77,18 +77,28 @@ const doSyncCodes = async (generation: number): Promise<Code[]> => {
 };
 
 /**
- * Get cached codes, syncing if necessary.
+ * Get cached codes, syncing if necessary. With `cachedOnly`, a non-empty cache
+ * is returned as is, without waiting on the network, however old it is.
  */
-export const getCodes = async (forceSync = false): Promise<Code[]> => {
+export const getCodes = async (forceSync = false, cachedOnly = false): Promise<Code[]> => {
     const generation = vaultGeneration();
     if (!isCurrentVaultSession(generation)) return [];
-    const codes = await getCodesForSession(forceSync, generation);
+    const codes = await getCodesForSession(forceSync, generation, cachedOnly);
     return isCurrentVaultSession(generation) ? codes : [];
 };
 
-const getCodesForSession = async (forceSync: boolean, generation: number): Promise<Code[]> => {
+const getCodesForSession = async (
+    forceSync: boolean,
+    generation: number,
+    cachedOnly: boolean
+): Promise<Code[]> => {
     if (!(await isUnlocked()) || !isCurrentVaultSession(generation)) {
         return [];
+    }
+
+    if (cachedOnly) {
+        const cached = await codesStorage.getCodes();
+        if (cached && cached.length > 0) return cached;
     }
 
     // Check if we need to sync

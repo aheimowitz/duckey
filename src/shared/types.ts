@@ -165,7 +165,7 @@ export interface ParsedQRCode {
  * Message types for communication between extension components.
  */
 export type ExtensionMessage =
-    | { type: "GET_CODES"; forceSync?: boolean }
+    | { type: "GET_CODES"; forceSync?: boolean; cachedOnly?: boolean }
     | { type: "GET_CODES_FOR_DOMAIN"; domain: string }
     | { type: "SYNC_CODES" }
     | { type: "LOGIN"; token: string; keyAttributes: KeyAttributes }

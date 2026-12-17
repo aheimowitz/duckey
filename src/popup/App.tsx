@@ -209,9 +209,10 @@ export const App: React.FC = () => {
                         setFilteredCodes([]);
                         setView("unlock");
                     } else {
-                        // User is authenticated - refresh codes from background
-                        // (they may have changed since cache was written)
-                        const freshCodes = await loadCodes();
+                        // User is authenticated: show the cached list right away
+                        // and refresh it in the background below, so a slow
+                        // network never holds the popup on the loading view.
+                        const freshCodes = await loadCodes(false, true);
                         if (generation !== vaultGenerationRef.current) return;
                         if (!freshCodes) {
                             // The background may be restarting or the vault state
@@ -227,6 +228,8 @@ export const App: React.FC = () => {
                         const restored = await restoreDraft(freshCodes, generation);
                         if (generation !== vaultGenerationRef.current) return;
                         if (!restored) setView("codes");
+                        // Codes may have changed since the cache was written
+                        loadCodes().catch(console.error);
                     }
                 } catch (e) {
                     if (generation !== vaultGenerationRef.current) return;
@@ -247,14 +250,15 @@ export const App: React.FC = () => {
         initializePopup();
     }, []);
 
-    // Load codes from background (forces sync by default for fresh data)
-    const loadCodes = async (forceSync = true): Promise<Code[] | undefined> => {
+    // Load codes from background (forces sync by default for fresh data).
+    // `cachedOnly` returns the stored list at once instead of waiting on a sync.
+    const loadCodes = async (forceSync = true, cachedOnly = false): Promise<Code[] | undefined> => {
         const generation = vaultGenerationRef.current;
         try {
             const response = await sendMessage<{
                 success: boolean;
                 data?: { codes: Code[]; timeOffset: number; authState: AuthState };
-            }>({ type: "GET_CODES", forceSync });
+            }>({ type: "GET_CODES", forceSync, cachedOnly });
 
             if (generation !== vaultGenerationRef.current) return;
             if (response.success && response.data?.authState.isLoggedIn && response.data.authState.isUnlocked) {
@@ -597,7 +601,7 @@ export const App: React.FC = () => {
                 prfOutput,
             });
             if (response.success) {
-                await loadCodes();
+                if (!(await loadCodes())) return;
                 setView("codes");
             } else {
                 setError(response.error || "Biometric unlock failed");
@@ -897,7 +901,17 @@ export const App: React.FC = () => {
         }
 
         // Reload codes and go back to list
-        if (!(await loadCodes())) return;
+        const generation = vaultGenerationRef.current;
+        if (!(await loadCodes())) {
+            // The vault locked or logged out: the auth listener picks the view.
+            if (generation !== vaultGenerationRef.current) return;
+            // The code is saved, only the refresh failed. Leave the form so
+            // saving again can't create a duplicate, and say so.
+            setView("codes");
+            closeForm();
+            setScanError("Saved, but the list could not be refreshed. Try syncing.");
+            return;
+        }
         setView("codes");
         closeForm();
     };

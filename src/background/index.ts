@@ -363,7 +363,7 @@ const handleMessage = async (
 
         case "GET_CODES": {
             const generation = vaultGeneration();
-            const codes = await getCodes(message.forceSync);
+            const codes = await getCodes(message.forceSync, message.cachedOnly);
             const timeOffset = await getTimeOffset();
             const lastSync = await codesStorage.getSyncTimestamp();
             const authState = await getAuthState();

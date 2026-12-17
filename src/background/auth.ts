@@ -336,13 +336,18 @@ export const hasPIN = async (): Promise<boolean> => {
  * The vault must be unlocked.
  */
 export const enableBiometric = async (config: BiometricConfig, prfOutput: string): Promise<void> => {
+    const generation = vaultGeneration();
     const masterKey = await authStorage.getMasterKey();
     if (!masterKey) throw new Error("Vault must be unlocked to turn on biometric unlock");
 
     const wrapKey = await deriveBiometricKey(prfOutput);
     const { encryptedData, nonce } = await encryptBox(masterKey, wrapKey);
     const { credentialId, prfSalt, attachment, transports } = config;
-    await biometricStorage.set({ credentialId, prfSalt, attachment, transports, encryptedData, nonce });
+    // Queued with lock/logout, so a logout can't leave this record behind
+    const committed = await commitVaultWrite(generation, async () => {
+        await biometricStorage.set({ credentialId, prfSalt, attachment, transports, encryptedData, nonce });
+    });
+    if (!committed) throw new Error("Vault state changed. Please try again.");
 };
 
 /**
