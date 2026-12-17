@@ -32,7 +32,7 @@ type SectionId = "autofill" | "lock" | "sites" | "appearance" | "advanced";
 
 const SECTIONS: { id: SectionId; label: string }[] = [
     { id: "autofill", label: "Autofill" },
-    { id: "lock", label: "Lock & unlock" },
+    { id: "lock", label: "Security" },
     { id: "sites", label: "Site matching" },
     { id: "appearance", label: "Appearance" },
     { id: "advanced", label: "Advanced" },
@@ -528,8 +528,8 @@ export const App: React.FC = () => {
 
                 {section === "lock" && (
                     <Section
-                        title="Lock & unlock"
-                        description="When Duckey locks, and quicker ways to unlock it. Your Ente password always works."
+                        title="Security"
+                        description="When Duckey locks, quicker ways to unlock it, and hiding codes. Your Ente password always works."
                     >
                         <Card>
                             <div className="card-header">
