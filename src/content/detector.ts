@@ -645,6 +645,28 @@ const getExclusionReason = (input: HTMLInputElement): string | null => {
     return null;
 };
 
+/** Field names too generic to count as MFA attributes on their own. */
+const GENERIC_CODE_NAME = /^(code|token)$/i;
+
+/** Wording that says the code comes from an authenticator app. */
+const AUTHENTICATOR_APP_WORDING = /authenticat(?:or|ion) app/i;
+
+/** Wording that asks for a saved backup code instead of an app's code. */
+const RECOVERY_CODE_WORDING = /(?:recovery|backup) code/i;
+
+/**
+ * Whether the input is named just "code" or "token" and the prose in or above
+ * its field group says to take the code from an authenticator app. Recovery
+ * code pages often mention the app too ("Lost your authenticator app?"), so
+ * wording that asks for a recovery code rules it out; links to that option
+ * aren't prose and don't count.
+ */
+const isGenericAuthenticatorField = (input: HTMLInputElement, group: HTMLElement): boolean => {
+    if (!GENERIC_CODE_NAME.test(input.name || input.id)) return false;
+    const text = `${getTextBefore(group, 500)} ${getProseText(group, 1500)}`;
+    return AUTHENTICATOR_APP_WORDING.test(text) && !RECOVERY_CODE_WORDING.test(text);
+};
+
 /**
  * Up to maxChars of prose in the element siblings before el, nearest first.
  */
@@ -779,6 +801,12 @@ const calculateConfidence = (input: HTMLInputElement): number => {
         (matchesPattern((group.textContent || "").slice(0, 1500), MFA_LABEL_PATTERNS) ||
             matchesPattern(getTextBefore(group, 500), MFA_LABEL_PATTERNS))
     ) {
+        confidence += 0.25;
+    }
+
+    // A lone field named just "code" or "token" under authenticator app wording
+    // (supabase.com, issue #112; app.simplelogin.io, issue #113)
+    if (group && isGenericAuthenticatorField(input, group)) {
         confidence += 0.25;
     }
 

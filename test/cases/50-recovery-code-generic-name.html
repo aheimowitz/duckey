@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>50. Recovery code field named "code" that mentions the authenticator app</title>
+    <link rel="stylesheet" href="_shared.css" />
+</head>
+<body>
+    <a class="back" href="../index.html">&larr; Back to index</a>
+    <h1>50. Recovery code field named "code" that mentions the authenticator app</h1>
+    <div class="expect no">Should NOT show icon &mdash; a saved recovery code, not an authenticator code</div>
+
+    <main>
+        <form action="#" method="post">
+            <h2>Two-factor authentication</h2>
+            <p>Lost access to your authenticator app? Enter one of your recovery codes.</p>
+            <input type="text" name="code" id="code" class="single" autocomplete="off" />
+            <button type="submit">Verify</button>
+        </form>
+    </main>
+
+    <p class="hint">
+        A made-up look-alike of cases 48 and 49: same generic name and authenticator app
+        wording, but filling an authenticator code here would fail.
+    </p>
+</body>
+</html>

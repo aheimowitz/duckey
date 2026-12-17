@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>49. SimpleLogin: field named "token" without a label</title>
+    <link rel="stylesheet" href="_shared.css" />
+</head>
+<body>
+    <a class="back" href="../index.html">&larr; Back to index</a>
+    <h1>49. SimpleLogin: field named "token" without a label</h1>
+    <div class="expect yes">Should show icon &mdash; the code comes from an authenticator app</div>
+
+    <div class="card">
+        <div class="card-body p-6">
+            <div class="mb-2">
+                Your account is protected with Two Factor Authentication.<br /><br />
+                You will need to enter your 2FA authentication code.
+            </div>
+            <form method="post" action="#">
+                <input type="hidden" name="form-name" value="create" />
+                <div class="font-weight-bold mt-5">Token</div>
+                <div class="small-text mb-3">Please enter the 2FA code from your authenticator app</div>
+                <input autofocus="true" class="form-control single" id="token" name="token" required type="text" value="" />
+                <div class="form-check">
+                    <input class="form-check-input" id="remember" name="remember" type="checkbox" value="y" />
+                    <label class="form-check-label" for="remember">Remember this browser</label>
+                </div>
+                <button class="btn btn-success mt-2">Submit</button>
+            </form>
+            <hr />
+            <div class="mt-5">
+                If you cannot access your authenticator application you can instead use a recovery code.<br />
+                <a href="#">Use Recovery Code</a>
+            </div>
+        </div>
+    </div>
+
+    <p class="hint">
+        Modeled on SimpleLogin's open-source templates/auth/mfa.html (issue #113). "Token" is
+        plain text, and the recovery code note sits after the form.
+    </p>
+</body>
+</html>
