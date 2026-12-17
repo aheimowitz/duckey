@@ -109,7 +109,9 @@ export const startProblemReport = async (
             matches = "locked";
         } else {
             setCustomMappings(await customMappingsStorage.getMappings());
-            const found = matchCodesToDomain(await getCodes(), hostname);
+            const found = matchCodesToDomain(await getCodes(), hostname, {
+                matchByName: settings.matchByName,
+            });
             matches = {
                 count: found.length,
                 topConfidence: found[0] ? Math.round(found[0].confidence * 100) / 100 : undefined,
@@ -129,6 +131,7 @@ export const startProblemReport = async (
             showAutofillIcon: settings.showAutofillIcon,
             autoFillSingleMatch: settings.autoFillSingleMatch,
             autoSubmit: settings.autoSubmit,
+            matchByName: settings.matchByName,
         },
         matches,
     };

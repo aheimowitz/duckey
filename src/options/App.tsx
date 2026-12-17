@@ -695,8 +695,20 @@ export const App: React.FC = () => {
                 {section === "sites" && (
                     <Section
                         title="Site matching"
-                        description="Tell Duckey which code belongs to a site when it can't work it out. Duckey no longer guesses from a code's name alone, so add services it doesn't know here. A domain covers its subdomains too."
+                        description="Tell Duckey which code belongs to a site when it can't work it out. A domain covers its subdomains too."
                     >
+                        <Card>
+                            <Row
+                                title="Match sites by code name"
+                                description="Suggests a code when its name is the same as the site's, like Vaultwarden on vaultwarden.org. A look-alike site can have the same name, so these codes are never filled until you pick them. Add the site below to allow that."
+                            >
+                                <Switch
+                                    label="Match sites by code name"
+                                    checked={settings.matchByName}
+                                    onChange={() => handleToggle("matchByName")}
+                                />
+                            </Row>
+                        </Card>
                         <Card>
                             <div className="card-header">
                                 <h2>

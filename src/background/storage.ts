@@ -244,6 +244,7 @@ export const settingsStorage = {
             accountsUrl: stored?.accountsUrl ?? "",
             sortOrder: stored?.sortOrder ?? "issuer",
             suggestDetectionReports: stored?.suggestDetectionReports ?? true,
+            matchByName: stored?.matchByName ?? true,
             hideCodes: stored?.hideCodes ?? false,
         };
     },

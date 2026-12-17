@@ -19,7 +19,7 @@ interface CodeCardProps {
     hidden?: boolean;
     onEdit?: (code: Code) => void;
     onPin?: (code: Code) => void;
-    /** Link the current site to this code (shown only for codes that don't match it yet) */
+    /** Link the current site to this code (shown for codes that don't match it yet, or only by name) */
     onLinkSite?: (code: Code) => void;
     linkSiteLabel?: string;
 }
