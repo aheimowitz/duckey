@@ -3,15 +3,20 @@
  * Matches the Ente Auth desktop app design.
  */
 import React, { useState, useEffect, useRef } from "react";
-import { prettyFormatCode } from "@shared/code";
+import { maskCode, prettyFormatCode } from "@shared/code";
 import { getProgress, generateOTPs } from "@shared/otp";
 import type { Code } from "@shared/types";
+
+/** Longest a hidden code stays visible after a click; it hides sooner if the code changes. */
+const REVEAL_MS = 10_000;
 
 interface CodeCardProps {
     code: Code;
     timeOffset: number;
     otp: string;
     nextOtp: string;
+    /** Mask the code until it is clicked */
+    hidden?: boolean;
     onEdit?: (code: Code) => void;
     onPin?: (code: Code) => void;
 }
@@ -21,10 +26,13 @@ export const CodeCard: React.FC<CodeCardProps> = ({
     timeOffset,
     otp,
     nextOtp,
+    hidden = false,
     onEdit,
     onPin,
 }) => {
     const [copied, setCopied] = useState(false);
+    const [revealed, setRevealed] = useState(false);
+    const revealTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const progressBarRef = useRef<HTMLDivElement>(null);
 
     // Local OTP state that updates at period boundaries (synced with progress bar)
@@ -60,6 +68,7 @@ export const CodeCard: React.FC<CodeCardProps> = ({
                 const [newOtp, newNextOtp] = generateOTPs(code, timeOffset);
                 setDisplayOtp(newOtp);
                 setDisplayNextOtp(newNextOtp);
+                setRevealed(false);
             }
 
             // Only trigger re-render when warning state actually changes
@@ -90,7 +99,20 @@ export const CodeCard: React.FC<CodeCardProps> = ({
         setDisplayNextOtp(nextOtp);
     }, [otp, nextOtp]);
 
+    useEffect(() => () => clearTimeout(revealTimer.current), []);
+
+    // Show a hidden code until the timer ends or the code changes; clicking again restarts the countdown
+    const reveal = () => {
+        setRevealed(true);
+        clearTimeout(revealTimer.current);
+        revealTimer.current = setTimeout(() => setRevealed(false), REVEAL_MS);
+    };
+
+    const masked = hidden && !revealed;
+    const formatOtp = masked ? maskCode : prettyFormatCode;
+
     const handleCardClick = async () => {
+        if (hidden) reveal();
         try {
             await navigator.clipboard.writeText(displayOtp);
             setCopied(true);
@@ -104,6 +126,7 @@ export const CodeCard: React.FC<CodeCardProps> = ({
         <div
             className={`code-card ${copied ? "copied" : ""}`}
             onClick={handleCardClick}
+            title={masked ? "Click to copy and show" : undefined}
         >
             {/* Progress bar at top */}
             <div
@@ -125,11 +148,11 @@ export const CodeCard: React.FC<CodeCardProps> = ({
                 <div className="code-left">
                     <div className="code-issuer">{code.issuer}</div>
                     <div className="code-account">{code.account || ""}</div>
-                    <div className="code-otp">{prettyFormatCode(displayOtp)}</div>
+                    <div className="code-otp">{formatOtp(displayOtp)}</div>
                 </div>
                 <div className="code-right">
                     <div className="code-next-label">next</div>
-                    <div className="code-next-otp">{prettyFormatCode(displayNextOtp)}</div>
+                    <div className="code-next-otp">{formatOtp(displayNextOtp)}</div>
                 </div>
             </div>
 

@@ -108,6 +108,8 @@ export interface ExtensionSettings {
      * reports). Default: true
      */
     suggestDetectionReports: boolean;
+    /** Mask codes in the toolbar popup until clicked. Default: false */
+    hideCodes: boolean;
 }
 
 /**
@@ -126,6 +128,7 @@ export const defaultSettings: ExtensionSettings = {
     accountsUrl: "",
     sortOrder: "issuer",
     suggestDetectionReports: true,
+    hideCodes: false,
 };
 
 /**

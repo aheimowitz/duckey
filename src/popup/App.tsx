@@ -114,6 +114,7 @@ export const App: React.FC = () => {
         setSortOrderState(order);
         sendMessage({ type: "SET_SETTINGS", settings: { sortOrder: order } });
     };
+    const [hideCodes, setHideCodes] = useState(false);
     const [timeOffset, setTimeOffset] = useState(0);
     // Site the popup was opened over, and its matching codes' confidence by id
     const [siteHost, setSiteHost] = useState<string | null>(null);
@@ -181,14 +182,15 @@ export const App: React.FC = () => {
     // First tries to load cached codes for instant display, then verifies auth state
     useEffect(() => {
         const initializePopup = async (): Promise<void> => {
-            // Load saved sort order from settings
+            // Load display settings before any codes show, so hidden codes never flash
             const settingsRes = await sendMessage<{
                 success: boolean;
-                data?: { sortOrder?: "issuer" | "account" | "recent" };
+                data?: { sortOrder?: "issuer" | "account" | "recent"; hideCodes?: boolean };
             }>({ type: "GET_SETTINGS" });
             if (settingsRes.success && settingsRes.data?.sortOrder) {
                 setSortOrder(settingsRes.data.sortOrder);
             }
+            setHideCodes(settingsRes.data?.hideCodes ?? false);
 
             // Restore the search/tag filter from before the popup was last closed
             const listState = await getPopupListState().catch(() => undefined);
@@ -1434,6 +1436,7 @@ export const App: React.FC = () => {
                                     timeOffset={timeOffset}
                                     otp={otpData.otp}
                                     nextOtp={otpData.nextOtp}
+                                    hidden={hideCodes}
                                     onEdit={handleEditCode}
                                     onPin={handlePinCode}
                                 />

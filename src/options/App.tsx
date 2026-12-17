@@ -852,6 +852,18 @@ export const App: React.FC = () => {
                                 onChange={handleAccentChange}
                             />
                         </Card>
+                        <Card>
+                            <Row
+                                title="Hide codes in the popup"
+                                description="Shows dots instead of codes in the toolbar popup. Click a code to copy it and show it for 10 seconds, or until it changes."
+                            >
+                                <Switch
+                                    label="Hide codes in the popup"
+                                    checked={settings.hideCodes}
+                                    onChange={() => handleToggle("hideCodes")}
+                                />
+                            </Row>
+                        </Card>
                     </Section>
                 )}
 
