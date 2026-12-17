@@ -562,7 +562,7 @@ const Dropdown: React.FC<DropdownProps> = ({
             </div>
             <div style={styles.list}>
                 {matches.length === 0 ? (
-                    <div style={styles.empty}>No matching codes found</div>
+                    <div style={styles.empty}>No code is linked to this site yet</div>
                 ) : (
                     matches.map(({ code }) => (
                         <div
@@ -613,7 +613,7 @@ const Dropdown: React.FC<DropdownProps> = ({
                         setView("search");
                     }}
                 >
-                    Search all codes
+                    Pick a code for this site
                 </button>
             )}
         </div>
@@ -937,6 +937,8 @@ interface AutofillIconProps {
     onFill: (code: string, userInitiated?: boolean) => void;
     inputElement: HTMLInputElement;
     autoFillSingleMatch: boolean;
+    /** False on pages where automatic filling is not allowed (not HTTPS) */
+    autoFillAllowed?: boolean;
     domain: string;
     authState?: AuthState;
     openOnShow?: boolean;
@@ -951,6 +953,7 @@ const AutofillIcon: React.FC<AutofillIconProps> = ({
     onFill,
     inputElement,
     autoFillSingleMatch,
+    autoFillAllowed = true,
     domain,
     authState,
     openOnShow = false,
@@ -962,7 +965,7 @@ const AutofillIcon: React.FC<AutofillIconProps> = ({
     const needsLogin = !!authState && !authState.isLoggedIn;
     // A lone match gets filled without asking (paused after repeated automatic fills)
     const willAutoFill =
-        isAuthenticated && autoFillSingleMatch && !autoFillPaused && matches.length === 1;
+        isAuthenticated && autoFillSingleMatch && autoFillAllowed && !autoFillPaused && matches.length === 1;
 
     // While paused, a lone match keeps the dropdown closed like it would when
     // auto-filling, so a wrongly detected field doesn't keep popping it open
@@ -1161,16 +1164,18 @@ export const showPopup = (
     timeOffset: number,
     onFill: (code: string, userInitiated?: boolean) => void,
     inputElement?: HTMLInputElement,
-    autoFillSingleMatch = true,
+    autoFillSingleMatch = false,
     authState?: AuthState,
     {
         placement = "inside",
         openOnShow = false,
+        autoFillAllowed = true,
         autoFillPaused = false,
         suggestPausedReport = false,
     }: {
         placement?: "inside" | "outside";
         openOnShow?: boolean;
+        autoFillAllowed?: boolean;
         autoFillPaused?: boolean;
         suggestPausedReport?: boolean;
     } = {}
@@ -1203,6 +1208,7 @@ export const showPopup = (
             onFill={onFill}
             inputElement={inputElement}
             autoFillSingleMatch={autoFillSingleMatch}
+            autoFillAllowed={autoFillAllowed}
             domain={domain}
             authState={authState}
             openOnShow={openOnShow}

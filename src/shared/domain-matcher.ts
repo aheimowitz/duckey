@@ -33,30 +33,23 @@ export const getBuiltInMappings = (): Record<string, string[]> => {
 };
 
 /**
- * Common two-part ccTLD second-level domains (e.g. .co.uk, .com.au, .edu.sg).
+ * Suffixes under which unrelated parties register names. An issuer that is
+ * only such a suffix ("github.io", "co.uk") would match every tenant under it,
+ * so it never authorizes a site by itself; use a custom mapping instead.
  */
-const SECOND_LEVEL_DOMAINS = new Set([
-    "co", "com", "org", "net", "edu", "gov", "ac", "ne", "or", "go", "gen", "firm", "ind", "ltd", "me", "asso"
+const SHARED_HOSTING_SUFFIXES = new Set([
+    "github.io", "gitlab.io", "herokuapp.com", "vercel.app", "netlify.app", "pages.dev",
+    "workers.dev", "web.app", "firebaseapp.com", "blogspot.com", "appspot.com",
+    "azurewebsites.net", "cloudfront.net", "amazonaws.com", "onrender.com", "fly.dev",
+]);
+const COUNTRY_SECOND_LEVELS = new Set([
+    "co", "com", "org", "net", "edu", "gov", "ac", "ne", "or", "go", "gen", "firm", "ind", "ltd", "me", "asso",
 ]);
 
-/**
- * Extract the base domain from a hostname.
- * e.g., "accounts.google.com" -> "google.com"
- *       "sub.evil.co.uk" -> "evil.co.uk"
- */
-const getBaseDomain = (hostname: string): string => {
-    const parts = hostname.split(".");
-    if (parts.length <= 2) return hostname;
-
-    const tld = parts[parts.length - 1]!;
-    const sld = parts[parts.length - 2]!;
-
-    // If ccTLD (2 chars) and known second-level domain (e.g. co.uk, com.au)
-    if (tld.length === 2 && SECOND_LEVEL_DOMAINS.has(sld)) {
-        return parts.length >= 3 ? parts.slice(-3).join(".") : hostname;
-    }
-
-    return parts.slice(-2).join(".");
+const isPublicSuffix = (domain: string): boolean => {
+    if (SHARED_HOSTING_SUFFIXES.has(domain)) return true;
+    const parts = domain.split(".");
+    return parts.length === 2 && parts[1]!.length === 2 && COUNTRY_SECOND_LEVELS.has(parts[0]!);
 };
 
 /**
@@ -97,6 +90,30 @@ const domainMatches = (hostname: string, domain: string): boolean => {
 export const MIN_MATCH_CONFIDENCE = 0.8;
 
 /**
+ * Custom mappings that cover the hostname, narrowed to the ones with the
+ * longest (most specific) mapping domain.
+ */
+const mostSpecificMappings = (hostname: string): CustomDomainMapping[] => {
+    let bestLength = 0;
+    let best: CustomDomainMapping[] = [];
+    for (const mapping of customMappings) {
+        // Normalize here too, so mappings saved as full URLs before
+        // input was normalized still match
+        const mappingDomain = normalizeMappingDomain(mapping.domain);
+        if (mappingDomain === "" || !domainMatches(hostname, mappingDomain)) {
+            continue;
+        }
+        if (mappingDomain.length > bestLength) {
+            bestLength = mappingDomain.length;
+            best = [mapping];
+        } else if (mappingDomain.length === bestLength) {
+            best.push(mapping);
+        }
+    }
+    return best;
+};
+
+/**
  * Match codes to a domain.
  *
  * @param codes The list of codes to search.
@@ -108,10 +125,8 @@ export const matchCodesToDomain = (
     domain: string
 ): DomainMatch[] => {
     const hostname = domain.toLowerCase();
-    const baseDomain = getBaseDomain(hostname);
-    const domainName = baseDomain.split(".")[0]!;
-    const normalizedDomainName = normalizeIssuer(domainName);
     const matches: DomainMatch[] = [];
+    const specificMappings = mostSpecificMappings(hostname);
 
     for (const code of codes) {
         const issuer = code.issuer.toLowerCase();
@@ -119,31 +134,23 @@ export const matchCodesToDomain = (
         let confidence = 0;
 
         // 0. Check custom mappings FIRST (confidence: 0.99, just below exact match)
-        // Custom mappings match on exact domain or subdomain
-        const customMatch = customMappings.find((mapping) => {
-            // Normalize here too, so mappings saved as full URLs before
-            // input was normalized still match
-            const mappingDomain = normalizeMappingDomain(mapping.domain);
-            // Match if the hostname matches the mapping domain exactly or as subdomain
-            return mappingDomain !== "" && domainMatches(hostname, mappingDomain);
-        });
-
-        if (customMatch) {
-            // Check if this code's issuer matches the custom mapping
-            const mappingIssuerNormalized = normalizeIssuer(customMatch.issuer);
-            if (
-                normalizedIssuer === mappingIssuerNormalized ||
-                code.issuer.toLowerCase() === customMatch.issuer.toLowerCase()
-            ) {
-                confidence = 0.99;
-            }
+        // Only the most specific mapping domain covering this host counts, so
+        // a mapping for login.example.com wins over one for example.com.
+        if (
+            specificMappings.some(
+                (mapping) =>
+                    normalizedIssuer === normalizeIssuer(mapping.issuer) ||
+                    issuer === mapping.issuer.toLowerCase()
+            )
+        ) {
+            confidence = 0.99;
         }
 
         // 1. Exact match (confidence: 1.0)
         if (confidence === 0) {
-            if (issuer === hostname || issuer === baseDomain) {
+            if (issuer === hostname) {
                 confidence = 1.0;
-            } else if (domainMatches(hostname, issuer)) {
+            } else if (issuer.includes(".") && !isPublicSuffix(issuer) && domainMatches(hostname, issuer)) {
                 // If issuer itself is a domain (e.g., "example.com") and hostname is a subdomain
                 confidence = 0.95;
             }
@@ -173,8 +180,7 @@ export const matchCodesToDomain = (
                 for (const knownDomain of knownDomains) {
                     const matchesExact = hostname === knownDomain;
                     const matchesSubdomain = hostname.endsWith(`.${knownDomain}`);
-                    const matchesBase = baseDomain === knownDomain;
-                    if (matchesExact || matchesSubdomain || matchesBase) {
+                    if (matchesExact || matchesSubdomain) {
                         confidence = 0.95;
                         break;
                     }
@@ -189,16 +195,9 @@ export const matchCodesToDomain = (
             }
         }
 
-        // 3. Registrable domain match (confidence: 0.85)
-        // Matches if:
-        // - Hostname matches the base domain or is a subdomain of it,
-        //   and the normalized issuer exactly matches the normalized registrable domain name
-        //   (e.g., issuer "Vaultwarden" matches "vaultwarden.org" or "vault.vaultwarden.org")
-        if (confidence === 0 && normalizedIssuer.length >= 3) {
-            if (normalizedIssuer === normalizedDomainName) {
-                confidence = 0.85;
-            }
-        }
+        // A bare issuer name is not a domain authorization. Same-label domains
+        // under different suffixes can belong to unrelated parties. Unknown
+        // issuers need a full-domain issuer or an explicit custom mapping.
 
         // Require a strict minimum confidence threshold (>= 0.8) for any autofill suggestion
         if (confidence >= MIN_MATCH_CONFIDENCE) {

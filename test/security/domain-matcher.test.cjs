@@ -1,0 +1,129 @@
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+const { createLoader } = require("./load-typescript.cjs");
+
+const code = (issuer) => ({
+    id: issuer, issuer, type: "totp", secret: "JBSWY3DPEHPK3PXP",
+    algorithm: "sha1", length: 6, period: 30,
+});
+
+test("an unmapped issuer does not authorize either same-label suffix", () => {
+    const matcher = createLoader()("src/shared/domain-matcher.ts");
+    for (const host of ["acmesecure.test", "acmesecure.invalid", "login.acmesecure.test"]) {
+        assert.equal(matcher.matchCodesToDomain([code("AcmeSecure")], host).length, 0);
+    }
+});
+
+test("full-domain issuers authorize only that domain and its subdomains", () => {
+    const matcher = createLoader()("src/shared/domain-matcher.ts");
+    const codes = [code("acmesecure.test")];
+    for (const host of ["acmesecure.test", "login.acmesecure.test"]) {
+        assert.equal(matcher.matchCodesToDomain(codes, host).length, 1);
+    }
+    for (const host of ["acmesecure.invalid", "acmesecure.test.evil.invalid", "evilacmesecure.test"]) {
+        assert.equal(matcher.matchCodesToDomain(codes, host).length, 0);
+    }
+});
+
+test("private suffix tenants do not inherit another tenant's issuer", () => {
+    const matcher = createLoader()("src/shared/domain-matcher.ts");
+    assert.equal(matcher.matchCodesToDomain([code("trusted.github.io")], "attacker.github.io").length, 0);
+    // A shared suffix as an issuer would match every tenant, so it matches none
+    for (const issuer of ["github.io", "co.uk", "com.au"]) {
+        assert.equal(matcher.matchCodesToDomain([code(issuer)], `attacker.${issuer}`).length, 0);
+    }
+    assert.equal(matcher.matchCodesToDomain([code("trusted.co.uk")], "login.trusted.co.uk").length, 1);
+});
+
+test("known mappings retain boundary checks and reject phishing suffixes", () => {
+    const matcher = createLoader()("src/shared/domain-matcher.ts");
+    const codes = [code("GitHub")];
+    assert.equal(matcher.matchCodesToDomain(codes, "github.com").length, 1);
+    assert.equal(matcher.matchCodesToDomain(codes, "login.github.com").length, 1);
+    for (const host of ["github.test", "github.com.evil.test", "attacker.github.io"]) {
+        assert.equal(matcher.matchCodesToDomain(codes, host).length, 0);
+    }
+});
+
+test("custom mappings explicitly authorize an unknown issuer", () => {
+    const matcher = createLoader()("src/shared/domain-matcher.ts");
+    matcher.setCustomMappings([{ domain: "https://login.acme.test/path", issuer: "AcmeSecure", createdAt: 0 }]);
+    const codes = [code("AcmeSecure")];
+    assert.equal(matcher.matchCodesToDomain(codes, "login.acme.test").length, 1);
+    assert.equal(matcher.matchCodesToDomain(codes, "sub.login.acme.test").length, 1);
+    assert.equal(matcher.matchCodesToDomain(codes, "login.acme.test.evil.invalid").length, 0);
+    assert.equal(matcher.matchCodesToDomain(codes, "acmesecure.test").length, 0);
+});
+
+test("the most specific custom mapping wins over a parent-domain mapping", () => {
+    const matcher = createLoader()("src/shared/domain-matcher.ts");
+    const [a, b] = [code("CodeA"), code("CodeB")];
+    for (const order of [["example.com", "login.example.com"], ["login.example.com", "example.com"]]) {
+        matcher.setCustomMappings(order.map((domain) => ({
+            domain, issuer: domain === "example.com" ? "CodeA" : "CodeB", createdAt: 0,
+        })));
+        const ids = (host) => Array.from(matcher.matchCodesToDomain([a, b], host), (m) => m.code.id);
+        assert.deepEqual(ids("login.example.com"), ["CodeB"]);
+        assert.deepEqual(ids("sub.login.example.com"), ["CodeB"]);
+        assert.deepEqual(ids("example.com"), ["CodeA"]);
+        assert.deepEqual(ids("www.example.com"), ["CodeA"]);
+    }
+    matcher.setCustomMappings([]);
+});
+
+test("new installs require explicit automatic-fill opt-in", async () => {
+    const load = createLoader({ "@shared/browser": { browser: {
+        storage: { local: { get: async () => ({ settings: undefined }) } },
+    } } });
+    const settings = await load("src/background/storage.ts").settingsStorage.getSettings();
+    assert.equal(settings.autoFillSingleMatch, false);
+    assert.equal(settings.autoSubmit, false);
+});
+
+test("the legacy autofill opt-in is preserved for automatic filling only", async () => {
+    const load = createLoader({ "@shared/browser": { browser: {
+        storage: { local: { get: async () => ({ settings: { autofillEnabled: true } }) } },
+    } } });
+    const settings = await load("src/background/storage.ts").settingsStorage.getSettings();
+    assert.equal(settings.autoFillSingleMatch, true);
+    assert.equal(settings.autoSubmit, false);
+});
+
+test("existing explicit preferences are preserved", async () => {
+    const load = createLoader({ "@shared/browser": { browser: {
+        storage: { local: { get: async () => ({ settings: { autoFillSingleMatch: true, autoSubmit: true } }) } },
+    } } });
+    const settings = await load("src/background/storage.ts").settingsStorage.getSettings();
+    assert.equal(settings.autoFillSingleMatch, true);
+    assert.equal(settings.autoSubmit, true);
+});
+
+test("automatic filling requires HTTPS and explicit opt-in", () => {
+    const { canAutomaticallyFill } = createLoader()("src/shared/autofill-policy.ts");
+    assert.equal(canAutomaticallyFill("https://acme.test", true), true);
+    assert.equal(canAutomaticallyFill("https://acme.test"), false);
+    for (const url of ["http://acme.test", "file:///fixture.html", "about:blank", "not a URL"]) {
+        assert.equal(canAutomaticallyFill(url, true), false);
+    }
+});
+
+test("linking a site to a code makes that code match it, and only that site", async () => {
+    const store = {};
+    const load = createLoader({ "@shared/browser": { browser: { storage: { local: {
+        get: async (key) => (typeof key === "string" ? { [key]: store[key] } : { ...store }),
+        set: async (items) => Object.assign(store, items),
+        remove: async () => {},
+    } } } } });
+    const { customMappingsStorage } = load("src/background/storage.ts");
+    const matcher = load("src/shared/domain-matcher.ts");
+    const codes = [code("Vaultwarden"), code("Other")];
+    matcher.setCustomMappings([]);
+    assert.equal(matcher.matchCodesToDomain(codes, "vault.vaultwarden.org").length, 0);
+
+    await customMappingsStorage.addMapping({ domain: "vault.vaultwarden.org", issuer: "Vaultwarden" });
+    matcher.setCustomMappings(await customMappingsStorage.getMappings());
+    const matches = matcher.matchCodesToDomain(codes, "vault.vaultwarden.org");
+    assert.deepEqual(Array.from(matches, (m) => m.code.issuer), ["Vaultwarden"]);
+    assert.equal(matcher.matchCodesToDomain(codes, "vaultwarden.org").length, 0);
+    assert.equal(matcher.matchCodesToDomain(codes, "vault.vaultwarden.org.evil.test").length, 0);
+});
