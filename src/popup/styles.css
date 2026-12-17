@@ -416,6 +416,59 @@ html.popped-out body {
     color: var(--text-muted);
 }
 
+/* Fixed-width slot for one digit of a code that can be hidden, or its dot */
+.code-slot {
+    position: relative;
+    display: inline-block;
+    width: 1ch;
+    letter-spacing: 0;
+    text-align: center;
+}
+
+.code-otp .code-slot {
+    margin-right: 0.02em;
+}
+
+/* An invisible digit keeps the baseline, with a dot centered on it */
+.code-dot::before {
+    content: "0";
+    visibility: hidden;
+}
+
+.code-dot::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background-color: var(--text-muted);
+    transform: translate(-50%, -50%);
+}
+
+.code-next-otp .code-dot::after {
+    width: 4px;
+    height: 4px;
+    background-color: var(--text-faint);
+}
+
+.code-revealed {
+    animation: codeReveal 0.2s ease;
+}
+
+@keyframes codeReveal {
+    from {
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .code-revealed {
+        animation: none;
+    }
+}
+
 /* Copy feedback - toast pill (matches Ente app style) */
 .copied-pill {
     position: absolute;

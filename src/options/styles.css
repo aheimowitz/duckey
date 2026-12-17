@@ -919,7 +919,7 @@ html.theme-light {
     background-color: color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
-/* Unlock method cards (Lock & unlock) */
+/* Unlock method cards (Security) */
 .method-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

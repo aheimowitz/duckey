@@ -32,7 +32,7 @@ type SectionId = "autofill" | "lock" | "sites" | "appearance" | "advanced";
 
 const SECTIONS: { id: SectionId; label: string }[] = [
     { id: "autofill", label: "Autofill" },
-    { id: "lock", label: "Lock & unlock" },
+    { id: "lock", label: "Security" },
     { id: "sites", label: "Site matching" },
     { id: "appearance", label: "Appearance" },
     { id: "advanced", label: "Advanced" },
@@ -528,8 +528,8 @@ export const App: React.FC = () => {
 
                 {section === "lock" && (
                     <Section
-                        title="Lock & unlock"
-                        description="When Duckey locks, and quicker ways to unlock it. Your Ente password always works."
+                        title="Security"
+                        description="When Duckey locks, quicker ways to unlock it, and hiding codes. Your Ente password always works."
                     >
                         <Card>
                             <div className="card-header">
@@ -675,6 +675,20 @@ export const App: React.FC = () => {
                                 )}
                             </MethodCard>
                         </div>
+
+                        <h2 className="subsection-title">While unlocked</h2>
+                        <Card>
+                            <Row
+                                title="Hide codes in the popup"
+                                description="Shows dots instead of codes in the toolbar popup. Click a code to copy it without showing it, or use the eye icon to show it for 10 seconds."
+                            >
+                                <Switch
+                                    label="Hide codes in the popup"
+                                    checked={settings.hideCodes}
+                                    onChange={() => handleToggle("hideCodes")}
+                                />
+                            </Row>
+                        </Card>
                     </Section>
                 )}
 
