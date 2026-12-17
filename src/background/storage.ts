@@ -516,10 +516,15 @@ export const welcomeStorage = {
  * and so does the flag that the getting started guide was already shown.
  * Anything not explicitly kept is removed, so new account data is wiped by default.
  */
-export const clearAccountData = async (): Promise<void> => {
+export const clearAccountData = async (
+    options: { keepDomainMappings?: boolean } = {}
+): Promise<void> => {
     await sessionStore.clear();
     const items = await browser.storage.local.get(null);
     const keep: string[] = [KEYS.SETTINGS, KEYS.WELCOME_SHOWN];
+    // Mappings are the user's own configuration, not account secrets: a login
+    // replaces the previous account's secrets but must not discard them
+    if (options.keepDomainMappings) keep.push(KEYS.CUSTOM_DOMAIN_MAPPINGS);
     const keysToRemove = Object.keys(items).filter((k) => !keep.includes(k));
     if (keysToRemove.length > 0) {
         await browser.storage.local.remove(keysToRemove);
