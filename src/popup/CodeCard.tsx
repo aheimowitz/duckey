@@ -105,11 +105,8 @@ export const CodeCard: React.FC<CodeCardProps> = ({
     }, [revealed]);
 
     const masked = hidden && !revealed;
-    const renderOtp = (value: string) => {
-        if (masked) return <CodeDots length={value.length} />;
-        const text = prettyFormatCode(value);
-        return hidden ? <span className="code-revealed">{text}</span> : text;
-    };
+    const renderOtp = (value: string) =>
+        hidden ? <HideableCode value={value} masked={masked} /> : prettyFormatCode(value);
 
     const handleCardClick = async () => {
         try {
@@ -202,18 +199,31 @@ export const CodeCard: React.FC<CodeCardProps> = ({
     );
 };
 
-// Dots standing in for a hidden code, grouped like prettyFormatCode
-const CodeDots: React.FC<{ length: number }> = ({ length }) => (
-    <span className="code-dots" role="img" aria-label="Hidden code">
-        {(length === 6 ? [3, 3] : [length]).map((count, group) => (
-            <span key={group} className="code-dots-group">
-                {Array.from({ length: count }, (_, i) => (
-                    <span key={i} className="code-dot" />
-                ))}
+// A code that can switch between digits and dots. Both sit in slots of the same
+// width (some fonts draw a narrower 7), so switching doesn't shift anything.
+// Steam codes have letters, which can be wider than a slot, so they aren't slotted.
+const HideableCode: React.FC<{ value: string; masked: boolean }> = ({ value, masked }) => {
+    if (masked) {
+        return (
+            <span role="img" aria-label="Hidden code">
+                {Array.from(prettyFormatCode("0".repeat(value.length)), (char, i) =>
+                    char === " " ? " " : <span key={i} className="code-slot code-dot" />
+                )}
             </span>
-        ))}
-    </span>
-);
+        );
+    }
+    return (
+        <span key="shown" className="code-revealed">
+            {Array.from(prettyFormatCode(value), (char, i) =>
+                char !== " " && /^\d+$/.test(value) ? (
+                    <span key={i} className="code-slot">{char}</span>
+                ) : (
+                    char
+                )
+            )}
+        </span>
+    );
+};
 
 // Eye icon (show a hidden code)
 const EyeIcon: React.FC = () => (
