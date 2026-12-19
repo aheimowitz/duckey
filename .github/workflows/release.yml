@@ -31,7 +31,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -47,7 +47,7 @@ jobs:
           fi
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: 'npm'
@@ -102,6 +102,11 @@ jobs:
       - name: Create source zip
         run: git archive --format=zip -o duckey-source-${{ steps.version.outputs.version }}.zip HEAD
 
+      # web-ext and chrome-webstore-upload-cli are exact devDependencies, so
+      # npm ci installs the versions in package-lock.json (checked against
+      # their integrity hashes) before any store secret is in the
+      # environment. --no-install makes npx fail rather than download a
+      # different version.
       - name: Sign / publish Firefox extension
         if: ${{ env.HAS_AMO == 'true' && vars.STORE_PUBLISH != 'off' && !contains(github.event.inputs.skip, 'firefox') }}
         env:
@@ -109,15 +114,14 @@ jobs:
           AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
           AMO_CHANNEL: ${{ vars.AMO_CHANNEL || 'unlisted' }}
         run: |
-          npm install -g web-ext@8
           if [ "$AMO_CHANNEL" = "listed" ]; then
             # Listed versions are signed after AMO review, so don't wait for an .xpi.
-            web-ext sign --source-dir=dist-firefox --channel=listed \
+            npx --no-install web-ext sign --source-dir=dist-firefox --channel=listed \
               --upload-source-code=duckey-source-${{ steps.version.outputs.version }}.zip \
               --approval-timeout=0 \
               --api-key=$AMO_JWT_ISSUER --api-secret=$AMO_JWT_SECRET
           else
-            web-ext sign --source-dir=dist-firefox --channel=unlisted \
+            npx --no-install web-ext sign --source-dir=dist-firefox --channel=unlisted \
               --api-key=$AMO_JWT_ISSUER --api-secret=$AMO_JWT_SECRET
             mv web-ext-artifacts/*.xpi duckey-firefox-${{ steps.version.outputs.version }}.xpi
           fi
@@ -130,7 +134,7 @@ jobs:
           CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
           CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
         run: |
-          npx --yes chrome-webstore-upload-cli@3 upload \
+          npx --no-install chrome-webstore-upload upload \
             --source duckey-chrome-${{ steps.version.outputs.version }}.zip \
             --extension-id "$CWS_EXTENSION_ID" \
             --client-id "$CWS_CLIENT_ID" \
