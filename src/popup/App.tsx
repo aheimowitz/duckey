@@ -26,6 +26,12 @@ import { CodeForm } from "./CodeForm";
 
 type View = "loading" | "login" | "unlock" | "codes" | "add" | "edit";
 
+// Identifies this popup to the background, so only the popup that claimed a
+// page's pick request can answer or cancel it. Made once per popup page.
+const POPUP_TOKEN = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+    b.toString(16).padStart(2, "0")
+).join("");
+
 // Set when the popup is opened in its own window via the pop-out button
 const isPoppedOut = new URLSearchParams(window.location.search).has("popout");
 // Set when the toolbar popup opened this window to run biometric unlock, which
@@ -89,7 +95,8 @@ export const App: React.FC = () => {
     // Site of a page that asked for a code ("Pick a code for this site"), and
     // whether to link the picked code to it
     const [pickHost, setPickHost] = useState<string | null>(null);
-    const [pickRemember, setPickRemember] = useState(true);
+    // Off by default: linking a site to a code should be a deliberate choice
+    const [pickRemember, setPickRemember] = useState(false);
     const [password, setPassword] = useState("");
     const [pin, setPin] = useState("");
     const [usePinUnlock, setUsePinUnlock] = useState(true);
@@ -415,6 +422,7 @@ export const App: React.FC = () => {
             try {
                 const response = await sendMessage<{ success: boolean; data?: { host: string | null } }>({
                     type: "GET_PICK_REQUEST",
+                    token: POPUP_TOKEN,
                 });
                 const host = response?.data?.host;
                 if (host) {
@@ -442,6 +450,7 @@ export const App: React.FC = () => {
                 type: "PICK_FOR_PAGE",
                 id: code.id,
                 remember: pickRemember,
+                token: POPUP_TOKEN,
             });
             if (response.success) {
                 window.close();
@@ -456,7 +465,7 @@ export const App: React.FC = () => {
 
     const handleCancelPick = () => {
         setPickHost(null);
-        sendMessage({ type: "CANCEL_PICK_REQUEST" }).catch(() => {
+        sendMessage({ type: "CANCEL_PICK_REQUEST", token: POPUP_TOKEN }).catch(() => {
             // Expires by itself
         });
         getCurrentSiteHost().then(setSiteHost).catch(() => setSiteHost(null));
