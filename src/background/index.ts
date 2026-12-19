@@ -14,7 +14,7 @@ import type {
     ExtensionResponse,
 } from "@shared/types";
 import { getAuthState, login, lock, logout, unlock, setPin, removePin, unlockWithPin, setPinLockOnRestart, enableBiometric, disableBiometric, unlockWithBiometric } from "./auth";
-import { settingsStorage, authStorage, codesStorage, customMappingsStorage, welcomeStorage } from "./storage";
+import { settingsStorage, authStorage, codesStorage, customMappingsStorage, welcomeStorage, removeLegacySessionCopies } from "./storage";
 import { getCodes, getTimeOffset, syncCodes, createCode, updateCode, deleteCode } from "./sync";
 import { commitVaultWrite, isCurrentVaultSession, vaultGeneration } from "./vault-session";
 import { scanQRFromPage } from "./qr-scanner";
@@ -177,6 +177,8 @@ browser.contextMenus.onClicked.addListener((info, tab) => {
  */
 const init = async () => {
     console.log("Duckey background script initialized");
+
+    removeLegacySessionCopies().catch(console.error);
 
     // Set up periodic sync alarm and configure API URL
     const settings = await settingsStorage.getSettings();
@@ -504,30 +506,6 @@ const handleMessage = async (
                 const minuteTimeouts = ["5", "15", "60", "240"] as const;
                 if (minuteTimeouts.includes(message.settings.vaultTimeout as typeof minuteTimeouts[number])) {
                     setIdleDetectionInterval(parseInt(message.settings.vaultTimeout) * 60);
-                }
-            }
-            return { success: true };
-        }
-
-        case "FILL_CODE": {
-            // Send the code to the content script in the specified tab
-            if (message.tabId) {
-                try {
-                    // Verify tab exists before sending message
-                    const tab = await browser.tabs.get(message.tabId);
-                    if (!tab) {
-                        return { success: false, error: "Tab no longer exists" };
-                    }
-                    await browser.tabs.sendMessage(message.tabId, {
-                        type: "FILL_OTP",
-                        code: message.code,
-                    });
-                } catch (e) {
-                    // Tab may have been closed or navigated away
-                    return {
-                        success: false,
-                        error: e instanceof Error ? e.message : "Failed to fill code",
-                    };
                 }
             }
             return { success: true };

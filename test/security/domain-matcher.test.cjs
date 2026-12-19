@@ -201,3 +201,11 @@ test("linking a site to a code makes that code match it, and only that site", as
     assert.equal(matcher.matchCodesToDomain(codes, "vaultwarden.org").length, 0);
     assert.equal(matcher.matchCodesToDomain(codes, "vault.vaultwarden.org.evil.test").length, 0);
 });
+
+test("frames with no site get no codes, even ones with an empty issuer", () => {
+    const matcher = createLoader()("src/shared/domain-matcher.ts");
+    const codes = [code(""), code("AcmeSecure")];
+    matcher.setCustomMappings([{ domain: "", issuer: "AcmeSecure", createdAt: 0 }]);
+    assert.equal(matcher.matchCodesToDomain(codes, "").length, 0);
+    assert.equal(matcher.matchCodesToDomain(codes, "", { matchByName: true }).length, 0);
+});
