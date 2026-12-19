@@ -286,9 +286,9 @@ const AutofillStep: React.FC<{ settings: ExtensionSettings; save: SaveFn }> = ({
         </div>
 
         <div className="welcome-callout">
-            Duckey matches known service domains, full-domain issuers, and custom mappings you save. An
-            unfamiliar issuer needs a custom mapping before it can match a site. Automatic filling only runs on
-            HTTPS pages. <strong>{LET_ME_PICK}</strong> with <strong>Submit after filling</strong> off gives you a
+            Duckey fills on its own only on HTTPS pages, and only for services it knows, codes named after a full
+            domain, and sites you add. A code that just shares the site's name is suggested, but you have to pick
+            it, since a look-alike site can have that name too. <strong>{LET_ME_PICK}</strong> with <strong>Submit after filling</strong> off gives you a
             chance to check the address first.
         </div>
     </>

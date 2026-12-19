@@ -136,7 +136,8 @@ export const formatBody = (
         out.push(
             `- Autofill icon ${onOff(report.settings.showAutofillIcon)}, ` +
                 `auto-fill single match ${onOff(report.settings.autoFillSingleMatch)}, ` +
-                `auto-submit ${onOff(report.settings.autoSubmit)}`
+                `auto-submit ${onOff(report.settings.autoSubmit)}, ` +
+                `match by name ${onOff(report.settings.matchByName)}`
         );
     }
     if (report.matches === "locked") out.push("- Codes matching this site: unknown (vault was locked)");

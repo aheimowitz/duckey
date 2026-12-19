@@ -963,15 +963,17 @@ const AutofillIcon: React.FC<AutofillIconProps> = ({
     // Treat unknown auth state as authenticated so we never block on a missing field.
     const isAuthenticated = !authState || (authState.isLoggedIn && authState.isUnlocked);
     const needsLogin = !!authState && !authState.isLoggedIn;
+    // A code matched only by its name is a guess, so the user has to pick it
+    const hasLoneSureMatch = matches.length === 1 && !matches[0]!.byName;
     // A lone match gets filled without asking (paused after repeated automatic fills)
     const willAutoFill =
-        isAuthenticated && autoFillSingleMatch && autoFillAllowed && !autoFillPaused && matches.length === 1;
+        isAuthenticated && autoFillSingleMatch && autoFillAllowed && !autoFillPaused && hasLoneSureMatch;
 
     // While paused, a lone match keeps the dropdown closed like it would when
     // auto-filling, so a wrongly detected field doesn't keep popping it open
     const shouldAutoOpenDropdown =
         isAuthenticated &&
-        !(autoFillSingleMatch && matches.length === 1) &&
+        !(autoFillSingleMatch && hasLoneSureMatch) &&
         (matches.length > 0 || !autoFillSingleMatch);
     // openOnShow (explicit request, e.g. the context menu) opens even with no
     // matches or a locked vault; a lone match is still filled directly if allowed

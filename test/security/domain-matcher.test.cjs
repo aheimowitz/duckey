@@ -71,6 +71,48 @@ test("the most specific custom mapping wins over a parent-domain mapping", () =>
     matcher.setCustomMappings([]);
 });
 
+test("name matching suggests same-name sites, marked as a guess", () => {
+    const matcher = createLoader()("src/shared/domain-matcher.ts");
+    const codes = [code("Vaultwarden"), code("Acme Corp"), code("GitHub"), code("ab")];
+    const match = (host) => Array.from(
+        matcher.matchCodesToDomain(codes, host, { matchByName: true }), (m) => [m.code.id, !!m.byName]
+    );
+    for (const host of ["vaultwarden.org", "vault.vaultwarden.org", "vaultwarden.co.uk"]) {
+        assert.deepEqual(match(host), [["Vaultwarden", true]]);
+        assert.equal(matcher.matchCodesToDomain(codes, host).length, 0);
+    }
+    assert.deepEqual(match("login.acme-corp.com"), [["Acme Corp", true]]);
+    // Real matches aren't guesses, and known services never match by name alone
+    assert.deepEqual(match("github.com"), [["GitHub", false]]);
+    // Too short, only a subdomain, only part of the name, or shared hosting
+    for (const host of ["github.test", "ab.com", "vaultwarden.evil.test", "myvaultwarden.org",
+        "vaultwarden.github.io", "vaultwarden.pages.dev"]) {
+        assert.deepEqual(match(host), []);
+    }
+});
+
+test("a name match never competes with a real match", () => {
+    const matcher = createLoader()("src/shared/domain-matcher.ts");
+    matcher.setCustomMappings([{ domain: "vaultwarden.org", issuer: "Other", createdAt: 0 }]);
+    const matches = matcher.matchCodesToDomain(
+        [code("Vaultwarden"), code("Other")], "vaultwarden.org", { matchByName: true }
+    );
+    assert.deepEqual(Array.from(matches, (m) => [m.code.id, !!m.byName]), [["Other", false]]);
+    matcher.setCustomMappings([{ domain: "vaultwarden.org", issuer: "Vaultwarden", createdAt: 0 }]);
+    const [linked] = matcher.matchCodesToDomain([code("Vaultwarden")], "vaultwarden.org", { matchByName: true });
+    assert.equal(!!linked.byName, false);
+});
+
+test("name matching is on by default and can be turned off", async () => {
+    for (const [stored, expected] of [[undefined, true], [{}, true], [{ matchByName: false }, false]]) {
+        const load = createLoader({ "@shared/browser": { browser: {
+            storage: { local: { get: async () => ({ settings: stored }) } },
+        } } });
+        const settings = await load("src/background/storage.ts").settingsStorage.getSettings();
+        assert.equal(settings.matchByName, expected);
+    }
+});
+
 test("new installs require explicit automatic-fill opt-in", async () => {
     const load = createLoader({ "@shared/browser": { browser: {
         storage: { local: { get: async () => ({ settings: undefined }) } },

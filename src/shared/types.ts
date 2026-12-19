@@ -108,6 +108,11 @@ export interface ExtensionSettings {
      * reports). Default: true
      */
     suggestDetectionReports: boolean;
+    /**
+     * Suggest a code when its name equals the site's domain name and nothing
+     * stronger matches. These matches are never filled automatically. Default: true
+     */
+    matchByName: boolean;
     /** Mask codes in the toolbar popup until clicked. Default: false */
     hideCodes: boolean;
 }
@@ -128,6 +133,7 @@ export const defaultSettings: ExtensionSettings = {
     accountsUrl: "",
     sortOrder: "issuer",
     suggestDetectionReports: true,
+    matchByName: true,
     hideCodes: false,
 };
 
@@ -288,6 +294,8 @@ export interface AuthenticatorEntityKey {
 export interface DomainMatch {
     code: Code;
     confidence: number;
+    /** Only the code's name equals the site's. A guess, so never filled automatically */
+    byName?: boolean;
 }
 
 /**
@@ -473,7 +481,7 @@ export interface ProblemReport {
     page?: PageReport;
     pageUnavailable?: PageUnavailableReason;
     tabUrl?: string;
-    settings?: Pick<ExtensionSettings, "showAutofillIcon" | "autoFillSingleMatch" | "autoSubmit">;
+    settings?: Pick<ExtensionSettings, "showAutofillIcon" | "autoFillSingleMatch" | "autoSubmit" | "matchByName">;
     /** Matches for the site; issuer names are left out */
     matches?: { count: number; topConfidence?: number } | "locked";
 }

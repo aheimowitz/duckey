@@ -380,7 +380,8 @@ const handleMessage = async (
             // Load and set custom mappings before matching
             const customMappings = await customMappingsStorage.getMappings();
             setCustomMappings(customMappings);
-            const matches = matchCodesToDomain(codes, message.domain);
+            const { matchByName } = await settingsStorage.getSettings();
+            const matches = matchCodesToDomain(codes, message.domain, { matchByName });
             const timeOffset = await getTimeOffset();
             if (!isCurrentVaultSession(generation)) {
                 return { success: false, error: "Vault state changed" };

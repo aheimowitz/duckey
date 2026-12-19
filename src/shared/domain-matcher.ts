@@ -53,6 +53,21 @@ const isPublicSuffix = (domain: string): boolean => {
 };
 
 /**
+ * The name a site registered, without subdomains or suffix:
+ * "vault.vaultwarden.org" -> "vaultwarden", "login.acme.co.uk" -> "acme".
+ * Undefined on shared hosting, where anyone can pick the name.
+ */
+const getSiteName = (hostname: string): string | undefined => {
+    const parts = hostname.split(".");
+    for (let i = 0; i < parts.length; i++) {
+        if (SHARED_HOSTING_SUFFIXES.has(parts.slice(i).join("."))) return undefined;
+    }
+    if (parts.length === 1) return hostname;
+    const suffixLength = isPublicSuffix(parts.slice(-2).join(".")) ? 2 : 1;
+    return parts[parts.length - suffixLength - 1];
+};
+
+/**
  * Normalize issuer name for comparison.
  */
 const normalizeIssuer = (issuer: string): string => {
@@ -118,14 +133,18 @@ const mostSpecificMappings = (hostname: string): CustomDomainMapping[] => {
  *
  * @param codes The list of codes to search.
  * @param domain The domain to match against.
+ * @param options.matchByName Fall back to codes named like the site when nothing else matches.
  * @returns Sorted list of matches with confidence scores.
  */
 export const matchCodesToDomain = (
     codes: Code[],
-    domain: string
+    domain: string,
+    { matchByName = false }: { matchByName?: boolean } = {}
 ): DomainMatch[] => {
     const hostname = domain.toLowerCase();
     const matches: DomainMatch[] = [];
+    const nameMatches: DomainMatch[] = [];
+    const siteName = matchByName ? normalizeIssuer(getSiteName(hostname) ?? "") : "";
     const specificMappings = mostSpecificMappings(hostname);
 
     for (const code of codes) {
@@ -195,22 +214,29 @@ export const matchCodesToDomain = (
             }
         }
 
-        // A bare issuer name is not a domain authorization. Same-label domains
-        // under different suffixes can belong to unrelated parties. Unknown
-        // issuers need a full-domain issuer or an explicit custom mapping.
+        // 3. Same name as the site (confidence: 0.85), e.g. "Vaultwarden" on
+        // vaultwarden.org. Only a guess: the same name under another suffix can
+        // belong to someone else, so it is marked and never filled automatically.
+        const byName = confidence === 0 && siteName.length >= 3 && normalizedIssuer === siteName;
+        if (byName) confidence = 0.85;
 
         // Require a strict minimum confidence threshold (>= 0.8) for any autofill suggestion
         if (confidence >= MIN_MATCH_CONFIDENCE) {
             // Boost pinned codes slightly within their tier
             const pinnedBoost = code.codeDisplay?.pinned ? 0.001 : 0;
-            matches.push({ code, confidence: confidence + pinnedBoost });
+            const match = { code, confidence: confidence + pinnedBoost };
+            if (byName) nameMatches.push({ ...match, byName });
+            else matches.push(match);
         }
     }
 
-    // Sort by confidence descending
-    matches.sort((a, b) => b.confidence - a.confidence);
+    // A guess never competes with a real match
+    const result = matches.length > 0 ? matches : nameMatches;
 
-    return matches;
+    // Sort by confidence descending
+    result.sort((a, b) => b.confidence - a.confidence);
+
+    return result;
 };
 
 /**
