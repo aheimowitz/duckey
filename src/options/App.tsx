@@ -517,7 +517,7 @@ export const App: React.FC = () => {
                             </Row>
                             <Row
                                 title="Match codes by name"
-                                description="Also match a code to a site with the same name, like Vaultwarden on vaultwarden.org. A look-alike site can share the name."
+                                description="Also match a code to a site with the same name. A look-alike site can share the name. When off, only built-in sites and sites you add match."
                             >
                                 <Switch
                                     label="Match codes by name"
