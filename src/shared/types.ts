@@ -193,7 +193,6 @@ export type ExtensionMessage =
     | { type: "GET_AUTH_STATE" }
     | { type: "GET_SETTINGS" }
     | { type: "SET_SETTINGS"; settings: Partial<ExtensionSettings> }
-    | { type: "FILL_CODE"; code: string; tabId: number }
     | { type: "GET_CUSTOM_MAPPINGS" }
     | { type: "ADD_CUSTOM_MAPPING"; mapping: Omit<CustomDomainMapping, "createdAt"> }
     | { type: "DELETE_CUSTOM_MAPPING"; domain: string }

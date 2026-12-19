@@ -22,30 +22,21 @@ export interface PopupListState {
 const DRAFT_KEY = "popupDraft";
 const LIST_KEY = "popupListState";
 
-// Firefox MV2 has no storage.session; mirror sessionStore's prefixed-local fallback
+// Without storage.session (no supported browser lacks it) the popup's state
+// isn't kept: a draft can hold a TOTP secret, which must never reach
+// storage.local, where it would sit on disk and content scripts can read it.
 const getItem = async <T>(key: string): Promise<T | undefined> => {
-    if (browser.storage.session) {
-        const result = await browser.storage.session.get(key);
-        return result[key] as T | undefined;
-    }
-    const result = await browser.storage.local.get(`session_${key}`);
-    return result[`session_${key}`] as T | undefined;
+    if (!browser.storage.session) return undefined;
+    const result = await browser.storage.session.get(key);
+    return result[key] as T | undefined;
 };
 
 const setItem = async (key: string, value: unknown): Promise<void> => {
-    if (browser.storage.session) {
-        await browser.storage.session.set({ [key]: value });
-    } else {
-        await browser.storage.local.set({ [`session_${key}`]: value });
-    }
+    if (browser.storage.session) await browser.storage.session.set({ [key]: value });
 };
 
 const removeItem = async (key: string): Promise<void> => {
-    if (browser.storage.session) {
-        await browser.storage.session.remove(key);
-    } else {
-        await browser.storage.local.remove(`session_${key}`);
-    }
+    if (browser.storage.session) await browser.storage.session.remove(key);
 };
 
 export const getPopupDraft = (): Promise<PopupDraft | undefined> => getItem<PopupDraft>(DRAFT_KEY);

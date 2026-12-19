@@ -158,25 +158,31 @@ export const localStore = {
 };
 
 /**
+ * Kept in memory when the browser has no storage.session. Never written to
+ * disk instead: this holds the unlocked master key and every code's secret,
+ * and storage.local is both persistent and readable by content scripts. The
+ * cost is that the vault locks whenever the background unloads. Firefox 115+
+ * (the minimum) and Chrome MV3 both have storage.session.
+ */
+const memorySession = new Map<string, unknown>();
+
+/**
  * Session storage operations (cleared on browser close).
- * Falls back to local storage if session storage is not available.
  */
 export const sessionStore = {
     async get<T>(key: string): Promise<T | undefined> {
-        // Check if session storage is available (Chrome MV3)
         if (browser.storage.session) {
             const result = await browser.storage.session.get(key);
             return result[key] as T | undefined;
         }
-        // Fallback to local storage for Firefox MV2
-        return localStore.get<T>(`session_${key}`);
+        return memorySession.get(key) as T | undefined;
     },
 
     async set(key: string, value: unknown): Promise<void> {
         if (browser.storage.session) {
             await browser.storage.session.set({ [key]: value });
         } else {
-            await localStore.set(`session_${key}`, value);
+            memorySession.set(key, value);
         }
     },
 
@@ -184,7 +190,7 @@ export const sessionStore = {
         if (browser.storage.session) {
             await browser.storage.session.remove(key);
         } else {
-            await localStore.remove(`session_${key}`);
+            memorySession.delete(key);
         }
     },
 
@@ -192,13 +198,20 @@ export const sessionStore = {
         if (browser.storage.session) {
             await browser.storage.session.clear();
         } else {
-            // Clear session-prefixed items from local storage
-            const sessionKeys = (await localStore.keys()).filter((k) =>
-                k.startsWith("session_")
-            );
-            await localStore.remove(sessionKeys);
+            memorySession.clear();
         }
     },
+};
+
+/**
+ * Older versions fell back to "session_"-prefixed keys in storage.local when
+ * storage.session was missing. Delete any such copies left on disk. Goes
+ * through localStore, because the move out of storage.local copies them into
+ * the extension's IndexedDB first.
+ */
+export const removeLegacySessionCopies = async (): Promise<void> => {
+    const legacy = (await localStore.keys()).filter((k) => k.startsWith("session_"));
+    await localStore.remove(legacy);
 };
 
 /**

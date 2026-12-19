@@ -144,6 +144,9 @@ export const matchCodesToDomain = (
     { matchByName = false }: { matchByName?: boolean } = {}
 ): DomainMatch[] => {
     const hostname = domain.toLowerCase();
+    // No site (about:blank, data:, file: frames, which any page can make):
+    // nothing matches, or a code with an empty issuer would match exactly
+    if (!hostname) return [];
     const matches: DomainMatch[] = [];
     const siteName = matchByName ? normalizeIssuer(getSiteName(hostname) ?? "") : "";
     const specificMappings = mostSpecificMappings(hostname);

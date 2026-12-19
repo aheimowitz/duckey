@@ -112,3 +112,14 @@ test("without IndexedDB the extension keeps working from storage.local", async (
     await storage.authStorage.setEmail("a@example.invalid");
     assert.equal(b.local.get("email"), "a@example.invalid");
 });
+
+test("session copies older versions left in storage.local are deleted after the move", async () => {
+    const db = fakeDb();
+    const b = fakeBrowser({ session_masterKeySession: "dummy-key", session_codesCache: [], authToken: "dummy-token" });
+    const storage = loadStorage(db, b);
+
+    await storage.removeLegacySessionCopies();
+
+    assert.equal(b.local.size, 0);
+    assert.deepEqual([...db.data.keys()], ["authToken"]);
+});
