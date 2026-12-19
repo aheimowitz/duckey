@@ -857,13 +857,68 @@ const findLabelForInput = (input: HTMLInputElement): HTMLLabelElement | null => 
 const SCANNED_TYPES = new Set(["text", "tel", "number"]);
 
 /**
- * Inputs matching the selector whose type is text, tel or number. Checks the
- * type property rather than the attribute, so a missing or invalid type
- * attribute (login.siteground.com uses type="input", issue #73) counts as
- * the text input the browser renders it as.
+ * MFA_ATTRIBUTE_PATTERNS and MFA_LABEL_PATTERNS words that, on a masked
+ * field, as often name a fixed secret (a bank's passcode, a card or SIM PIN,
+ * a "security code" the user chose) as a code from an app.
  */
-const getScannedInputs = (): HTMLInputElement[] =>
-    collectInputs(document).filter((input) => SCANNED_TYPES.has(input.type));
+const AMBIGUOUS_SECRET_PATTERNS = new Set([
+    "passcode",
+    "pin-code",
+    "pincode",
+    "security-code",
+    "securitycode",
+    "security code",
+    "codice di sicurezza",
+    "código de seguridad",
+    "code de sécurité",
+    "sicherheitscode",
+    "código de segurança",
+    "beveiligingscode",
+    "kod bezpieczeństwa",
+    "보안 코드",
+]);
+
+const PASSWORD_FIELD_ATTRIBUTE_PATTERNS = MFA_ATTRIBUTE_PATTERNS.filter((p) => !AMBIGUOUS_SECRET_PATTERNS.has(p));
+const PASSWORD_FIELD_LABEL_PATTERNS = MFA_LABEL_PATTERNS.filter((p) => !AMBIGUOUS_SECRET_PATTERNS.has(p));
+
+/**
+ * Whether a type="password" input names itself a one-time code. Some sites
+ * mask the code field (a university sign-in renders
+ * <input type="password" name="nffc" placeholder="Authenticator Code">,
+ * issue #121), but most password fields are passwords, so only the field's
+ * own autocomplete, name, id, data-*, placeholder, label or aria-label count;
+ * 2FA wording around a lone password field (a sign-in step that mentions
+ * two-step verification) doesn't.
+ */
+const isCodePasswordField = (input: HTMLInputElement): boolean => {
+    const autocomplete = (input.getAttribute("autocomplete") || "").toLowerCase();
+    if (/\b(current-password|new-password|username|email)\b/.test(autocomplete)) return false;
+    if (autocomplete.split(/\s+/).includes("one-time-code")) return true;
+
+    const dataAttrs = Array.from(input.attributes)
+        .filter((attr) => attr.name.startsWith("data-"))
+        .map((attr) => `${attr.name} ${attr.value}`)
+        .join(" ");
+    const attributes = `${input.name || ""} ${input.id || ""} ${dataAttrs}`;
+    if (matchesPattern(attributes, PASSWORD_FIELD_ATTRIBUTE_PATTERNS)) return true;
+
+    const text = [input.placeholder, input.getAttribute("aria-label"), findLabelForInput(input)?.textContent]
+        .filter(Boolean)
+        .join(" ");
+    return matchesPattern(text, PASSWORD_FIELD_LABEL_PATTERNS);
+};
+
+/** Whether the input is a type the detector looks at. */
+const isScannedInput = (input: HTMLInputElement): boolean =>
+    SCANNED_TYPES.has(input.type) || (input.type === "password" && isCodePasswordField(input));
+
+/**
+ * Inputs whose type is text, tel or number, plus password inputs that name
+ * themselves a code. Checks the type property rather than the attribute, so
+ * a missing or invalid type attribute (login.siteground.com uses
+ * type="input", issue #73) counts as the text input the browser renders it as.
+ */
+const getScannedInputs = (): HTMLInputElement[] => collectInputs(document).filter(isScannedInput);
 
 /**
  * Every input under root in document order, including those inside open
@@ -1010,9 +1065,6 @@ export const detectMFAFields = (): MFAFieldDetection[] => {
         // Skip if already part of a split detection
         if (splitDetection?.splitInputs?.includes(input)) return;
 
-        // Skip password fields
-        if (input.type === "password") return;
-
         const confidence = calculateConfidence(input);
         if (confidence >= 0.3) {
             detections.push({
@@ -1053,7 +1105,9 @@ export const diagnoseField = (input: HTMLInputElement): FieldDiagnosis => {
     const isBestMatch = !!best && (best.element === input || !!best.splitInputs?.includes(input));
 
     let skipped: string | null = null;
-    if (!SCANNED_TYPES.has(input.type)) skipped = `input type "${input.type}" is not scanned`;
+    if (input.type === "password" && !isScannedInput(input))
+        skipped = 'input type "password" is scanned only when the field itself names a code';
+    else if (!isScannedInput(input)) skipped = `input type "${input.type}" is not scanned`;
     else if (!input.offsetParent) skipped = "input is hidden (no offsetParent)";
     else if (input.readOnly || input.disabled) skipped = "input is read-only or disabled";
 

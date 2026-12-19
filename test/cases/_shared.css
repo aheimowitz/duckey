@@ -27,7 +27,7 @@ h1 { font-size: 20px; margin: 0 0 4px; }
 .expect.yes { color: #2e7d32; }
 .expect.no { color: #c62828; }
 label { display: block; font-size: 13px; margin: 12px 0 6px; color: #333; }
-input[type="text"], input[type="tel"], input[type="number"] {
+input[type="text"], input[type="tel"], input[type="number"], input[type="password"] {
     font: inherit;
     padding: 10px 12px;
     border: 1px solid #ccc;
