@@ -173,13 +173,16 @@ export type ExtensionMessage =
     // In-page autofill. The site is taken from the sending frame, and replies
     // carry finished codes, never secrets.
     | { type: "GET_AUTOFILL_CODES" }
-    | { type: "LIST_CODE_NAMES" }
-    | { type: "PICK_AUTOFILL_CODE"; id: string; remember: boolean }
+    // Picking a code in the toolbar popup for a page that asked for one
+    | { type: "GET_PICK_REQUEST" }
+    | { type: "CANCEL_PICK_REQUEST" }
+    | { type: "PICK_FOR_PAGE"; id: string; remember: boolean }
     | { type: "SYNC_CODES" }
     | { type: "LOGIN"; token: string; keyAttributes: KeyAttributes }
     | { type: "LOGIN_COMPLETE"; token: string; email: string; keyAttributes: KeyAttributes; masterKey: string }
     | { type: "OPEN_LOGIN_PAGE" }
-    | { type: "OPEN_POPUP" }
+    // pick: opened from "Pick a code for this site" in a page
+    | { type: "OPEN_POPUP"; pick?: boolean }
     | { type: "LOGOUT" }
     | { type: "LOCK" }
     | { type: "UNLOCK"; password: string }
@@ -315,13 +318,6 @@ export interface AutofillCode {
     period?: number;
     /** When `otp` expires, as a Date.now() time on this device */
     expiresAt?: number;
-}
-
-/** A code's name, for picking one in the in-page search */
-export interface CodeName {
-    id: string;
-    issuer: string;
-    account?: string;
 }
 
 /** The part of auth state the in-page autofill needs */

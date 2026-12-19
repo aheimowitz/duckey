@@ -32,8 +32,6 @@ test("autofill codes carry no secret", () => {
                 : ["account", "expiresAt", "id", "issuer", "nextOtp", "otp", "period"]
         );
     }
-    const name = background.toCodeName(code());
-    assert.deepEqual({ ...name }, { id: "id-1", issuer: "GitHub", account: "me@example.com" });
 });
 
 test("expiry lines up with the server's period, not the device's", () => {
@@ -73,7 +71,7 @@ test("counter codes don't expire", () => {
     assert.equal(live.stale, false);
 });
 
-test("content scripts can't ask for the vault or change it", () => {
+test("content scripts can't ask for the vault, other sites' codes, or change it", () => {
     const { background } = load();
     const allowed = background.CONTENT_SCRIPT_MESSAGES;
     for (const type of [
@@ -81,6 +79,8 @@ test("content scripts can't ask for the vault or change it", () => {
         "GET_CUSTOM_MAPPINGS", "CREATE_CODE", "UPDATE_CODE", "DELETE_CODE", "SET_SETTINGS", "FILL_CODE",
         "UNLOCK", "UNLOCK_WITH_PIN", "SET_PIN", "REMOVE_PIN", "LOGIN", "LOGIN_COMPLETE", "LOGOUT", "LOCK",
         "GET_AUTH_STATE", "SCAN_QR_FROM_PAGE", "GET_PROBLEM_REPORT",
+        // Code names and picking any code: only the toolbar popup, which a page can't draw over
+        "LIST_CODE_NAMES", "PICK_AUTOFILL_CODE", "GET_PICK_REQUEST", "CANCEL_PICK_REQUEST", "PICK_FOR_PAGE",
     ]) {
         assert.equal(allowed.has(type), false, `${type} is open to content scripts`);
     }
@@ -97,7 +97,9 @@ test("every message the content scripts send is allowed", () => {
         for (const [, type] of source.matchAll(/type:\s*"([A-Z_]+)"/g)) sent.add(type);
     }
     // Messages the background sends to content scripts, not the other way
-    for (const inbound of ["FILL_OTP", "AUTH_STATE_CHANGED", "OPEN_PICKER_AT_CONTEXT_TARGET", "COLLECT_PAGE_REPORT"]) {
+    for (const inbound of [
+        "FILL_OTP", "AUTH_STATE_CHANGED", "SITE_CODES_CHANGED", "OPEN_PICKER_AT_CONTEXT_TARGET", "COLLECT_PAGE_REPORT",
+    ]) {
         sent.delete(inbound);
     }
     for (const type of sent) {

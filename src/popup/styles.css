@@ -1556,3 +1556,44 @@ html.popped-out body {
 .scan-error-toast button:hover {
     opacity: 1;
 }
+
+/* Shown when a page asked for a code ("Pick a code for this site") */
+.pick-banner {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    font-size: 13px;
+}
+
+.pick-banner-text strong {
+    word-break: break-all;
+}
+
+.pick-banner-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.pick-banner-remember {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.pick-banner-cancel {
+    background: none;
+    border: none;
+    padding: 4px;
+    font: inherit;
+    font-weight: 600;
+    color: var(--accent);
+    cursor: pointer;
+}
