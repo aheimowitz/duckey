@@ -21,7 +21,7 @@ import { scanQRFromPage } from "./qr-scanner";
 import { getProblemReport, startProblemReport } from "./report";
 import { isOwnCode } from "./own-code";
 import { CONTENT_SCRIPT_MESSAGES, toAutofillCode } from "./autofill-codes";
-import { clearPickRequest, isUsablePickRequest, loadPickRequest, savePickRequest } from "./pick-request";
+import { claimPickRequest, clearPickRequest, isClaimedBy, loadPickRequest, savePickRequest } from "./pick-request";
 import {
     answerSuggestion,
     canSuggest,
@@ -95,6 +95,15 @@ const broadcastAuthStateChanged = async (): Promise<void> => {
         // No extension page open
     });
     await broadcastToTabs("AUTH_STATE_CHANGED");
+};
+
+// Pick-request reads and writes run one at a time, so two popups can't both
+// claim the same request
+let pickRequestQueue: Promise<unknown> = Promise.resolve();
+const withPickRequest = <T>(operation: () => Promise<T>): Promise<T> => {
+    const next = pickRequestQueue.then(operation);
+    pickRequestQueue = next.catch(() => {});
+    return next;
 };
 
 /**
@@ -338,14 +347,16 @@ const handleMessage = async (
             // asked, so the code picked in the popup goes to it alone
             if (message.pick && !isFromExtensionPage(sender) && sender.tab?.id !== undefined) {
                 const host = senderHostname(sender);
+                const tabId = sender.tab.id;
                 if (host) {
-                    await savePickRequest({
+                    // A fresh, unclaimed request replaces any earlier one
+                    await withPickRequest(() => savePickRequest({
                         host,
-                        tabId: sender.tab.id,
+                        tabId,
                         frameId: sender.frameId ?? 0,
                         documentId: (sender as { documentId?: string }).documentId,
                         createdAt: Date.now(),
-                    });
+                    }));
                 }
             }
             try {
@@ -469,24 +480,44 @@ const handleMessage = async (
         }
 
         case "GET_PICK_REQUEST": {
-            // The site a page asked the popup to pick a code for, if any
-            const request = await loadPickRequest();
-            if (!isUsablePickRequest(request, Date.now(), await popupPageTabId(sender))) {
-                return { success: true, data: { host: null } };
-            }
-            return { success: true, data: { host: request.host } };
+            // The site a page asked the popup to pick a code for, if any. The
+            // first popup to ask claims the request; later popups get nothing.
+            const popupTabId = await popupPageTabId(sender);
+            const host = await withPickRequest(async () => {
+                const request = await loadPickRequest();
+                const claimed = claimPickRequest(request, Date.now(), popupTabId, message.token);
+                if (!claimed) return null;
+                if (request?.claimedBy !== claimed.claimedBy) await savePickRequest(claimed);
+                return claimed.host;
+            });
+            return { success: true, data: { host } };
         }
 
         case "CANCEL_PICK_REQUEST": {
-            await clearPickRequest();
+            // Only the popup that claimed it, so an old popup can't cancel a
+            // newer request
+            await withPickRequest(async () => {
+                const request = await loadPickRequest();
+                if (request?.claimedBy !== undefined && request.claimedBy === message.token) {
+                    await clearPickRequest();
+                }
+            });
             return { success: true };
         }
 
         case "PICK_FOR_PAGE": {
             // A code picked in the popup for the page that asked: optionally
             // link it to that page's site, then fill it into that frame only
-            const request = await loadPickRequest();
-            if (!isUsablePickRequest(request, Date.now(), await popupPageTabId(sender))) {
+            const popupTabId = await popupPageTabId(sender);
+            // Taken by this popup alone: claimed by it, then removed at once,
+            // so it can't be answered twice
+            const request = await withPickRequest(async () => {
+                const current = await loadPickRequest();
+                if (!isClaimedBy(current, Date.now(), popupTabId, message.token)) return undefined;
+                await clearPickRequest();
+                return current;
+            });
+            if (!request) {
                 return { success: false, error: "The page isn't waiting for a code anymore" };
             }
             const generation = vaultGeneration();
@@ -507,7 +538,6 @@ const handleMessage = async (
             if (!isCurrentVaultSession(generation)) {
                 return { success: false, error: "Vault state changed" };
             }
-            await clearPickRequest();
             const { otp } = toAutofillCode(code, timeOffset);
             // The asking document where the browser identifies it, else its
             // frame; the page also checks it's still on the same site

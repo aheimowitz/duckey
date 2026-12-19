@@ -174,9 +174,10 @@ export type ExtensionMessage =
     // carry finished codes, never secrets.
     | { type: "GET_AUTOFILL_CODES" }
     // Picking a code in the toolbar popup for a page that asked for one
-    | { type: "GET_PICK_REQUEST" }
-    | { type: "CANCEL_PICK_REQUEST" }
-    | { type: "PICK_FOR_PAGE"; id: string; remember: boolean }
+    // token: made once per popup page; only the popup that claimed a request may answer it
+    | { type: "GET_PICK_REQUEST"; token: string }
+    | { type: "CANCEL_PICK_REQUEST"; token: string }
+    | { type: "PICK_FOR_PAGE"; id: string; remember: boolean; token: string }
     | { type: "SYNC_CODES" }
     | { type: "LOGIN"; token: string; keyAttributes: KeyAttributes }
     | { type: "LOGIN_COMPLETE"; token: string; email: string; keyAttributes: KeyAttributes; masterKey: string }
