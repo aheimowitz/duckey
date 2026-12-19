@@ -41,6 +41,8 @@ const SHARED_HOSTING_SUFFIXES = new Set([
     "github.io", "gitlab.io", "herokuapp.com", "vercel.app", "netlify.app", "pages.dev",
     "workers.dev", "web.app", "firebaseapp.com", "blogspot.com", "appspot.com",
     "azurewebsites.net", "cloudfront.net", "amazonaws.com", "onrender.com", "fly.dev",
+    // Anyone can make a blog here; the service itself signs in on wordpress.com
+    "wordpress.com",
 ]);
 const COUNTRY_SECOND_LEVELS = new Set([
     "co", "com", "org", "net", "edu", "gov", "ac", "ne", "or", "go", "gen", "firm", "ind", "ltd", "me", "asso",
@@ -197,7 +199,9 @@ export const matchCodesToDomain = (
             if (knownDomains) {
                 for (const knownDomain of knownDomains) {
                     const matchesExact = hostname === knownDomain;
-                    const matchesSubdomain = hostname.endsWith(`.${knownDomain}`);
+                    // Not on shared hosting, where subdomains belong to anyone
+                    const matchesSubdomain =
+                        !SHARED_HOSTING_SUFFIXES.has(knownDomain) && hostname.endsWith(`.${knownDomain}`);
                     if (matchesExact || matchesSubdomain) {
                         confidence = 0.95;
                         break;
