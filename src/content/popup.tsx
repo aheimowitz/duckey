@@ -5,12 +5,12 @@
  */
 import React, { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { generateOTPs, getProgress } from "@shared/otp";
+import { liveOtp } from "@shared/autofill-code";
 import { prettyFormatCode } from "@shared/code";
 import { ACCENT_COLORS, getResolvedAccentColor, getResolvedTheme } from "@shared/useTheme";
 import { renderDuckeyIconDataUrl } from "@shared/icon";
 import { browser, sendMessage } from "@shared/browser";
-import type { AuthState, Code, DetectionProblem, DomainMatch } from "@shared/types";
+import type { AutofillAuthState, AutofillCode, CodeName, DetectionProblem } from "@shared/types";
 import { answerReportSuggestion } from "./reportSuggestions";
 
 type ResolvedTheme = "light" | "dark";
@@ -40,8 +40,7 @@ const themeColors = {
 type DropdownView = "matches" | "search" | "confirm";
 
 interface DropdownProps {
-    matches: DomainMatch[];
-    timeOffset: number;
+    matches: AutofillCode[];
     onFill: (code: string) => void;
     onClose: () => void;
     theme: ResolvedTheme;
@@ -51,36 +50,59 @@ interface DropdownProps {
 
 const Dropdown: React.FC<DropdownProps> = ({
     matches,
-    timeOffset,
     onFill,
     onClose,
     theme,
     accentColor,
     domain,
 }) => {
-    const [otps, setOtps] = useState<Map<string, string>>(new Map());
-    const [progress, setProgress] = useState<Map<string, number>>(new Map());
+    // Codes arrive finished from the background; refreshed once one rolls over
+    const [codes, setCodes] = useState<AutofillCode[]>(matches);
+    const [now, setNow] = useState(() => Date.now());
     const [view, setView] = useState<DropdownView>("matches");
-    const [allCodes, setAllCodes] = useState<Code[]>([]);
+    const [codeNames, setCodeNames] = useState<CodeName[] | null>(null);
     const [searchQuery, setSearchQuery] = useState("");
-    const [selectedCode, setSelectedCode] = useState<Code | null>(null);
+    const [selectedCode, setSelectedCode] = useState<CodeName | null>(null);
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
     const dropdownRef = useRef<HTMLDivElement>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
 
-    // Load all codes when switching to search view
+    // Tick every second for the countdown and rollover
     useEffect(() => {
-        if (view === "search" && allCodes.length === 0) {
-            sendMessage<{ success: boolean; data?: { codes: Code[] } }>({
-                type: "GET_CODES",
+        const interval = setInterval(() => setNow(Date.now()), 1000);
+        return () => clearInterval(interval);
+    }, []);
+
+    // Once a code rolls over, the next one is shown while fresh ones are fetched
+    const stale = codes.some((code) => liveOtp(code, now).stale);
+    useEffect(() => {
+        if (!stale) return;
+        let cancelled = false;
+        sendMessage<{ success: boolean; data?: { codes: AutofillCode[] } }>({ type: "GET_AUTOFILL_CODES" })
+            .then((response) => {
+                if (!cancelled && response?.success && response.data) setCodes(response.data.codes);
+            })
+            .catch(() => {
+                // Keep showing the next code until it expires too
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [stale]);
+
+    // Load code names when switching to search view
+    useEffect(() => {
+        if (view === "search" && codeNames === null) {
+            sendMessage<{ success: boolean; data?: { codes: CodeName[] } }>({
+                type: "LIST_CODE_NAMES",
             }).then((response) => {
                 if (response?.success && response.data?.codes) {
-                    setAllCodes(response.data.codes);
+                    setCodeNames(response.data.codes);
                 }
             });
         }
-    }, [view, allCodes.length]);
+    }, [view, codeNames]);
 
     // Focus search input when entering search view
     useEffect(() => {
@@ -89,42 +111,16 @@ const Dropdown: React.FC<DropdownProps> = ({
         }
     }, [view]);
 
-    // Get codes to display based on view (memoized to prevent infinite re-renders)
-    const displayCodes = useMemo(() => {
-        if (view === "matches") {
-            return matches.map((m) => m.code);
-        }
-        return allCodes.filter((code) => {
-            if (!searchQuery.trim()) return true;
-            const query = searchQuery.toLowerCase();
-            return (
+    // Search results (memoized to prevent infinite re-renders)
+    const searchResults = useMemo(() => {
+        const query = searchQuery.trim().toLowerCase();
+        return (codeNames ?? []).filter(
+            (code) =>
+                !query ||
                 code.issuer.toLowerCase().includes(query) ||
                 code.account?.toLowerCase().includes(query)
-            );
-        });
-    }, [view, matches, allCodes, searchQuery]);
-
-    // Update OTPs every second
-    useEffect(() => {
-        const updateOtps = () => {
-            const newOtps = new Map<string, string>();
-            const newProgress = new Map<string, number>();
-
-            displayCodes.forEach((code) => {
-                const [otp] = generateOTPs(code, timeOffset);
-                newOtps.set(code.id, otp);
-                newProgress.set(code.id, getProgress(code, timeOffset));
-            });
-
-            setOtps(newOtps);
-            setProgress(newProgress);
-        };
-
-        updateOtps();
-        const interval = setInterval(updateOtps, 1000);
-
-        return () => clearInterval(interval);
-    }, [displayCodes, timeOffset]);
+        );
+    }, [codeNames, searchQuery]);
 
     // Close on outside click
     useEffect(() => {
@@ -144,48 +140,52 @@ const Dropdown: React.FC<DropdownProps> = ({
         };
     }, [onClose]);
 
+    // Fill a matching code
+    const fillMatch = useCallback((code: AutofillCode) => {
+        const { otp } = liveOtp(code);
+        if (otp) onFill(otp);
+    }, [onFill]);
+
+    // Ask the background for a code picked in search, remembering it for this
+    // site if asked, then fill it
+    const pickCode = useCallback(async (code: CodeName, remember: boolean) => {
+        setSaving(remember);
+        try {
+            const response = await sendMessage<{
+                success: boolean;
+                data?: { code: AutofillCode; remembered: boolean };
+            }>({ type: "PICK_AUTOFILL_CODE", id: code.id, remember });
+            if (!response?.success || !response.data) return;
+            const { otp } = liveOtp(response.data.code);
+            if (!otp) return;
+            if (response.data.remembered) {
+                setSaved(true);
+                setTimeout(() => onFill(otp), 500);
+            } else {
+                onFill(otp);
+            }
+        } catch (e) {
+            console.error("Failed to get code:", e);
+        } finally {
+            setSaving(false);
+        }
+    }, [onFill]);
+
     // Handle code selection from search
-    const handleSelectCode = useCallback((code: Code) => {
-        const otp = otps.get(code.id) || "";
+    const handleSelectCode = useCallback((code: CodeName) => {
         // If user was in search view (no matches), offer to save mapping
         if (matches.length === 0) {
             setSelectedCode(code);
             setView("confirm");
         } else {
-            onFill(otp);
+            void pickCode(code, false);
         }
-    }, [matches.length, onFill, otps]);
+    }, [matches.length, pickCode]);
 
     // Handle confirming the fill (with or without saving mapping)
-    const handleConfirmFill = useCallback(async (saveMapping: boolean) => {
-        if (!selectedCode) return;
-
-        const otp = otps.get(selectedCode.id) || generateOTPs(selectedCode, timeOffset)[0];
-
-        if (saveMapping) {
-            setSaving(true);
-            try {
-                await sendMessage({
-                    type: "ADD_CUSTOM_MAPPING",
-                    mapping: {
-                        domain,
-                        issuer: selectedCode.issuer,
-                    },
-                });
-                setSaved(true);
-                setTimeout(() => {
-                    onFill(otp);
-                }, 500);
-            } catch (e) {
-                console.error("Failed to save mapping:", e);
-                onFill(otp);
-            } finally {
-                setSaving(false);
-            }
-        } else {
-            onFill(otp);
-        }
-    }, [selectedCode, otps, timeOffset, domain, onFill]);
+    const handleConfirmFill = useCallback((saveMapping: boolean) => {
+        if (selectedCode) void pickCode(selectedCode, saveMapping);
+    }, [selectedCode, pickCode]);
 
     const colors = { ...themeColors[theme], accent: accentColor };
 
@@ -499,12 +499,12 @@ const Dropdown: React.FC<DropdownProps> = ({
                     />
                 </div>
                 <div style={styles.list}>
-                    {displayCodes.length === 0 ? (
+                    {searchResults.length === 0 ? (
                         <div style={styles.empty}>
-                            {allCodes.length === 0 ? "Loading codes..." : "No codes found"}
+                            {codeNames === null ? "Loading codes..." : "No codes found"}
                         </div>
                     ) : (
-                        displayCodes.map((code) => (
+                        searchResults.map((code) => (
                             <div
                                 key={code.id}
                                 style={styles.item}
@@ -525,19 +525,6 @@ const Dropdown: React.FC<DropdownProps> = ({
                                     {code.account && (
                                         <div style={styles.account}>{code.account}</div>
                                     )}
-                                </div>
-                                <div style={styles.otpContainer}>
-                                    <div style={styles.otp}>
-                                        {prettyFormatCode(otps.get(code.id) || "")}
-                                    </div>
-                                    <div style={styles.progressBarContainer}>
-                                        <div
-                                            style={{
-                                                ...styles.progressBar,
-                                                width: `${(progress.get(code.id) || 0) * 100}%`,
-                                            }}
-                                        />
-                                    </div>
                                 </div>
                             </div>
                         ))
@@ -561,18 +548,19 @@ const Dropdown: React.FC<DropdownProps> = ({
                 <span style={styles.headerText}>Duckey</span>
             </div>
             <div style={styles.list}>
-                {matches.length === 0 ? (
+                {codes.length === 0 ? (
                     <div style={styles.empty}>No code is linked to this site yet</div>
                 ) : (
-                    matches.map(({ code }) => (
+                    codes.map((code) => {
+                        const live = liveOtp(code, now);
+                        return (
                         <div
                             key={code.id}
                             style={styles.item}
                             onMouseDown={(e) => {
                                 e.preventDefault();
                                 e.stopPropagation();
-                                const otp = otps.get(code.id) || "";
-                                onFill(otp);
+                                fillMatch(code);
                             }}
                             onMouseEnter={(e) => {
                                 (e.currentTarget as HTMLDivElement).style.backgroundColor = colors.backgroundHover;
@@ -589,19 +577,20 @@ const Dropdown: React.FC<DropdownProps> = ({
                             </div>
                             <div style={styles.otpContainer}>
                                 <div style={styles.otp}>
-                                    {prettyFormatCode(otps.get(code.id) || "")}
+                                    {prettyFormatCode(live.otp)}
                                 </div>
                                 <div style={styles.progressBarContainer}>
                                     <div
                                         style={{
                                             ...styles.progressBar,
-                                            width: `${(progress.get(code.id) || 0) * 100}%`,
+                                            width: `${live.progress * 100}%`,
                                         }}
                                     />
                                 </div>
                             </div>
                         </div>
-                    ))
+                        );
+                    })
                 )}
             </div>
             {matches.length === 0 && (
@@ -932,15 +921,14 @@ const ReportSuggestionCard: React.FC<ReportSuggestionCardProps> = ({
 };
 
 interface AutofillIconProps {
-    matches: DomainMatch[];
-    timeOffset: number;
+    matches: AutofillCode[];
     onFill: (code: string, userInitiated?: boolean) => void;
     inputElement: HTMLInputElement;
     autoFillSingleMatch: boolean;
     /** False on pages where automatic filling is not allowed (not HTTPS) */
     autoFillAllowed?: boolean;
     domain: string;
-    authState?: AuthState;
+    authState?: AutofillAuthState;
     openOnShow?: boolean;
     autoFillPaused?: boolean;
     /** Show the "Auto-fill paused" report suggestion (already claimed by the caller) */
@@ -949,7 +937,6 @@ interface AutofillIconProps {
 
 const AutofillIcon: React.FC<AutofillIconProps> = ({
     matches,
-    timeOffset,
     onFill,
     inputElement,
     autoFillSingleMatch,
@@ -1007,14 +994,14 @@ const AutofillIcon: React.FC<AutofillIconProps> = ({
     // Auto-fill if single match and setting enabled
     useEffect(() => {
         if (willAutoFill) {
-            const { code } = matches[0]!;
-            const [otp] = generateOTPs(code, timeOffset);
+            const { otp } = liveOtp(matches[0]!);
+            if (!otp) return;
             // Small delay to let the UI render
             setTimeout(() => {
                 onFill(otp, false);
             }, 100);
         }
-    }, [matches, timeOffset, onFill, willAutoFill]);
+    }, [matches, onFill, willAutoFill]);
 
     const handleIconClick = (e: React.MouseEvent) => {
         e.preventDefault();
@@ -1089,7 +1076,6 @@ const AutofillIcon: React.FC<AutofillIconProps> = ({
             {isOpen && isAuthenticated && (
                 <Dropdown
                     matches={matches}
-                    timeOffset={timeOffset}
                     onFill={handleFill}
                     onClose={() => setIsOpen(false)}
                     theme={theme}
@@ -1160,12 +1146,11 @@ const positionIcon = (
  * Show the autofill icon next to an input field.
  */
 export const showPopup = (
-    matches: DomainMatch[],
-    timeOffset: number,
+    matches: AutofillCode[],
     onFill: (code: string, userInitiated?: boolean) => void,
     inputElement?: HTMLInputElement,
     autoFillSingleMatch = false,
-    authState?: AuthState,
+    authState?: AutofillAuthState,
     {
         placement = "inside",
         openOnShow = false,
@@ -1204,7 +1189,6 @@ export const showPopup = (
     iconRoot.render(
         <AutofillIcon
             matches={matches}
-            timeOffset={timeOffset}
             onFill={onFill}
             inputElement={inputElement}
             autoFillSingleMatch={autoFillSingleMatch}

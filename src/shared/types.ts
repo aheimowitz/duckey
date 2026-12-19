@@ -170,6 +170,11 @@ export interface ParsedQRCode {
 export type ExtensionMessage =
     | { type: "GET_CODES"; forceSync?: boolean; cachedOnly?: boolean }
     | { type: "GET_CODES_FOR_DOMAIN"; domain: string }
+    // In-page autofill. The site is taken from the sending frame, and replies
+    // carry finished codes, never secrets.
+    | { type: "GET_AUTOFILL_CODES" }
+    | { type: "LIST_CODE_NAMES" }
+    | { type: "PICK_AUTOFILL_CODE"; id: string; remember: boolean }
     | { type: "SYNC_CODES" }
     | { type: "LOGIN"; token: string; keyAttributes: KeyAttributes }
     | { type: "LOGIN_COMPLETE"; token: string; email: string; keyAttributes: KeyAttributes; masterKey: string }
@@ -291,6 +296,38 @@ export interface AuthenticatorEntityKey {
 export interface DomainMatch {
     code: Code;
     confidence: number;
+}
+
+/**
+ * A code as the in-page autofill sees it: what to show and fill, never the
+ * secret it comes from. Content scripts run inside web pages, so only the
+ * background keeps secrets.
+ */
+export interface AutofillCode {
+    id: string;
+    issuer: string;
+    account?: string;
+    /** The code for the current period */
+    otp: string;
+    /** The code for the period after it, shown once `otp` expires */
+    nextOtp: string;
+    /** Seconds per period; missing for counter-based (HOTP) codes, which don't expire */
+    period?: number;
+    /** When `otp` expires, as a Date.now() time on this device */
+    expiresAt?: number;
+}
+
+/** A code's name, for picking one in the in-page search */
+export interface CodeName {
+    id: string;
+    issuer: string;
+    account?: string;
+}
+
+/** The part of auth state the in-page autofill needs */
+export interface AutofillAuthState {
+    isLoggedIn: boolean;
+    isUnlocked: boolean;
 }
 
 /**
