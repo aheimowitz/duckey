@@ -22,6 +22,9 @@ const MFA_ATTRIBUTE_PATTERNS = [
     "verificationcode",
     "verify-code",
     "verifycode",
+    // data-testid="verification-entercode-input" on mysignins.microsoft.com (issue #116)
+    "entercode",
+    "enter-code",
     "auth-code",
     "authcode",
     // Specific *-token combinations only; bare "token" matches too many things
