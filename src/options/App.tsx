@@ -689,11 +689,11 @@ export const App: React.FC = () => {
                         <h2 className="subsection-title">While unlocked</h2>
                         <Card>
                             <Row
-                                title="Hide codes in the popup"
-                                description="Shows dots instead of codes in the toolbar popup. Click a code to copy it without showing it, or use the eye icon to show it for 10 seconds."
+                                title="Hide codes"
+                                description="Shows dots instead of codes in the toolbar popup and in the list on sign-in pages. Click a code to copy or fill it without showing it, or use the eye icon to show it for 10 seconds."
                             >
                                 <Switch
-                                    label="Hide codes in the popup"
+                                    label="Hide codes"
                                     checked={settings.hideCodes}
                                     onChange={() => handleToggle("hideCodes")}
                                 />
