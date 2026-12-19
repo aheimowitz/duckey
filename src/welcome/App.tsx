@@ -278,6 +278,12 @@ const AutofillStep: React.FC<{ settings: ExtensionSettings; save: SaveFn }> = ({
                 onChange={() => save({ autoSubmit: !settings.autoSubmit })}
             />
             <ToggleRow
+                label="Match codes by name"
+                description="Also match a code to a site with the same name. When off, only built-in sites, sites you add and exact domain names match."
+                checked={settings.matchByName}
+                onChange={() => save({ matchByName: !settings.matchByName })}
+            />
+            <ToggleRow
                 label="Show autofill icon in code fields"
                 description="Click it to pick a code."
                 checked={settings.showAutofillIcon}

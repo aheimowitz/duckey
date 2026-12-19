@@ -257,6 +257,16 @@ export const settingsStorage = {
     async clearSettings(): Promise<void> {
         await localStore.remove(KEYS.SETTINGS);
     },
+
+    /**
+     * Automatic filling and submitting used to default to on. On an update,
+     * an install that never saved its settings keeps them on; only new
+     * installs start with them off.
+     */
+    async keepAutofillOnForUpdate(): Promise<void> {
+        if ((await localStore.get(KEYS.SETTINGS)) !== undefined) return;
+        await this.setSettings({ autoFillSingleMatch: true, autoSubmit: true });
+    },
 };
 
 /**

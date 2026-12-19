@@ -110,10 +110,13 @@ onIdleStateChange((state) => {
 
 // Fresh installs lock the vault on browser restart. Existing installs have no
 // stored vaultTimeout and keep falling back to "never", so updating doesn't
-// change their behavior.
+// change their behavior. Likewise, updating keeps automatic filling and
+// submitting on for installs that never saved settings.
 browser.runtime.onInstalled.addListener(({ reason }) => {
     if (reason === "install") {
         settingsStorage.setSettings({ vaultTimeout: "onRestart" }).catch(console.error);
+    } else if (reason === "update") {
+        settingsStorage.keepAutofillOnForUpdate().catch(console.error);
     }
 });
 
