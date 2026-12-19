@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>52. Authenticator code in a password field</title>
+    <link rel="stylesheet" href="_shared.css" />
+</head>
+<body>
+    <a class="back" href="../index.html">&larr; Back to index</a>
+    <h1>52. Authenticator code in a password field</h1>
+    <div class="expect yes">Should show icon &mdash; the code field is masked but names itself</div>
+
+    <div id="authenticationArea" class="section">
+        <form id="postform" action="#" method="post">
+            <div class="login-field-container content">
+                <div class="input-box">
+                    <label for="nffc">Authenticator Code</label>
+                    <input id="nffc" name="nffc" type="password" class="single" placeholder="Authenticator Code" />
+                </div>
+            </div>
+            <button type="button">Sign in</button>
+        </form>
+    </div>
+
+    <p class="hint">
+        Field and parents from issue #121 (a university sign-in, Firefox). Showing the field
+        as text made Duckey 1.6.0 find it; as a password field it was skipped.
+    </p>
+</body>
+</html>
