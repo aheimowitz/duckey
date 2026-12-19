@@ -9,18 +9,17 @@
  * codes, which expire within a period, and only the background holds secrets.
  */
 import { generateOTPs } from "@shared/otp";
-import type { AutofillCode, Code, CodeName } from "@shared/types";
+import type { AutofillCode, Code } from "@shared/types";
 
 /**
- * Messages a content script may send. Everything else (the full vault,
- * unlocking, settings and site changes, editing codes) needs one of the
- * extension's own pages.
+ * Messages a content script may send. Everything else (the full vault, code
+ * names, any other site's codes, unlocking, settings and site changes, editing
+ * codes) needs one of the extension's own pages. Picking a code for a site no
+ * code matches happens in the toolbar popup, which a page can't draw over.
  */
 export const CONTENT_SCRIPT_MESSAGES: ReadonlySet<string> = new Set([
     "GET_SETTINGS",
     "GET_AUTOFILL_CODES",
-    "LIST_CODE_NAMES",
-    "PICK_AUTOFILL_CODE",
     "OPEN_LOGIN_PAGE",
     "OPEN_POPUP",
     "IS_OWN_CODE",
@@ -45,7 +44,3 @@ export const toAutofillCode = (code: Code, timeOffset: number, now = Date.now())
     }
     return autofillCode;
 };
-
-/** A code's name and account, for the in-page search */
-export const toCodeName = (code: Code): CodeName =>
-    code.account ? { id: code.id, issuer: code.issuer, account: code.account } : { id: code.id, issuer: code.issuer };

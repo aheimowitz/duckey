@@ -20,7 +20,8 @@ import { commitVaultWrite, isCurrentVaultSession, vaultGeneration } from "./vaul
 import { scanQRFromPage } from "./qr-scanner";
 import { getProblemReport, startProblemReport } from "./report";
 import { isOwnCode } from "./own-code";
-import { CONTENT_SCRIPT_MESSAGES, toAutofillCode, toCodeName } from "./autofill-codes";
+import { CONTENT_SCRIPT_MESSAGES, toAutofillCode } from "./autofill-codes";
+import { clearPickRequest, isUsablePickRequest, loadPickRequest, savePickRequest } from "./pick-request";
 import {
     answerSuggestion,
     canSuggest,
@@ -56,6 +57,32 @@ const AUTH_CHANGING_MESSAGES = new Set<string>([
     "LOGOUT",
 ]);
 
+// Messages that change which codes a site gets; open tabs are told so their
+// inline autofill icon picks up the change
+const SITE_CODES_CHANGING_MESSAGES = new Set<string>([
+    "ADD_CUSTOM_MAPPING",
+    "DELETE_CUSTOM_MAPPING",
+    "PICK_FOR_PAGE",
+    "CREATE_CODE",
+    "UPDATE_CODE",
+    "DELETE_CODE",
+    "SET_SETTINGS",
+]);
+
+/** Send a notice to the content scripts in every tab */
+const broadcastToTabs = async (type: string): Promise<void> => {
+    const tabs = await browser.tabs.query({});
+    await Promise.all(
+        tabs.map((tab) =>
+            tab.id === undefined
+                ? undefined
+                : browser.tabs.sendMessage(tab.id, { type }).catch(() => {
+                      // No content script in this tab (chrome:// pages, etc.)
+                  })
+        )
+    );
+};
+
 /**
  * Tell content scripts in every tab that auth state changed. This is their only
  * signal: everything persistent lives in the extension's IndexedDB, which
@@ -67,16 +94,17 @@ const broadcastAuthStateChanged = async (): Promise<void> => {
     browser.runtime.sendMessage({ type: "AUTH_STATE_CHANGED" }).catch(() => {
         // No extension page open
     });
-    const tabs = await browser.tabs.query({});
-    await Promise.all(
-        tabs.map((tab) =>
-            tab.id === undefined
-                ? undefined
-                : browser.tabs.sendMessage(tab.id, { type: "AUTH_STATE_CHANGED" }).catch(() => {
-                      // No content script in this tab (chrome:// pages, etc.)
-                  })
-        )
-    );
+    await broadcastToTabs("AUTH_STATE_CHANGED");
+};
+
+/**
+ * The tab a toolbar popup is open over, or undefined when the popup runs in
+ * its own tab or window (the fallback for when the browser won't open it).
+ */
+const popupPageTabId = async (sender: Browser.Runtime.MessageSender): Promise<number | undefined> => {
+    if (sender.tab) return undefined;
+    const [tab] = await browser.tabs.query({ active: true, lastFocusedWindow: true });
+    return tab?.id ?? -1;
 };
 
 // Register message listener immediately (synchronously) so it's available
@@ -87,8 +115,11 @@ onMessage((message, sender, sendResponse) => {
         .then((response) => {
             sendResponse(response);
             const type = (message as ExtensionMessage).type;
-            if (AUTH_CHANGING_MESSAGES.has(type) && (response as { success?: boolean })?.success) {
+            const succeeded = !!(response as { success?: boolean })?.success;
+            if (AUTH_CHANGING_MESSAGES.has(type) && succeeded) {
                 void broadcastAuthStateChanged();
+            } else if (SITE_CODES_CHANGING_MESSAGES.has(type) && succeeded) {
+                void broadcastToTabs("SITE_CODES_CHANGED");
             }
         })
         .catch((error) => {
@@ -303,6 +334,20 @@ const handleMessage = async (
         }
 
         case "OPEN_POPUP": {
+            // "Pick a code for this site" in a page: remember which frame
+            // asked, so the code picked in the popup goes to it alone
+            if (message.pick && !isFromExtensionPage(sender) && sender.tab?.id !== undefined) {
+                const host = senderHostname(sender);
+                if (host) {
+                    await savePickRequest({
+                        host,
+                        tabId: sender.tab.id,
+                        frameId: sender.frameId ?? 0,
+                        documentId: (sender as { documentId?: string }).documentId,
+                        createdAt: Date.now(),
+                    });
+                }
+            }
             try {
                 const windowId = sender.tab?.windowId;
                 // In Chrome MV3: chrome.action.openPopup
@@ -423,31 +468,38 @@ const handleMessage = async (
             };
         }
 
-        case "LIST_CODE_NAMES": {
-            // For the in-page search on a site no code matches yet
-            const generation = vaultGeneration();
-            const codes = await getCodes();
-            if (!isCurrentVaultSession(generation)) {
-                return { success: false, error: "Vault state changed" };
+        case "GET_PICK_REQUEST": {
+            // The site a page asked the popup to pick a code for, if any
+            const request = await loadPickRequest();
+            if (!isUsablePickRequest(request, Date.now(), await popupPageTabId(sender))) {
+                return { success: true, data: { host: null } };
             }
-            return { success: true, data: { codes: codes.map(toCodeName) } };
+            return { success: true, data: { host: request.host } };
         }
 
-        case "PICK_AUTOFILL_CODE": {
-            // A code picked in the in-page search, optionally remembered for
-            // the site of the frame that asked
+        case "CANCEL_PICK_REQUEST": {
+            await clearPickRequest();
+            return { success: true };
+        }
+
+        case "PICK_FOR_PAGE": {
+            // A code picked in the popup for the page that asked: optionally
+            // link it to that page's site, then fill it into that frame only
+            const request = await loadPickRequest();
+            if (!isUsablePickRequest(request, Date.now(), await popupPageTabId(sender))) {
+                return { success: false, error: "The page isn't waiting for a code anymore" };
+            }
             const generation = vaultGeneration();
             const code = (await getCodes()).find((c) => c.id === message.id);
             if (!code) return { success: false, error: "Code not found" };
-            const domain = senderHostname(sender);
             let remembered = false;
-            if (message.remember && domain) {
+            if (message.remember) {
                 try {
                     remembered = await commitVaultWrite(generation, () =>
-                        customMappingsStorage.addMapping({ domain, issuer: code.issuer })
+                        customMappingsStorage.addMapping({ domain: request.host, issuer: code.issuer })
                     );
                 } catch (e) {
-                    // Still fill the code; the page says it wasn't saved
+                    // Still fill the code; the popup says it wasn't saved
                     console.warn("Failed to remember code for site:", e);
                 }
             }
@@ -455,7 +507,27 @@ const handleMessage = async (
             if (!isCurrentVaultSession(generation)) {
                 return { success: false, error: "Vault state changed" };
             }
-            return { success: true, data: { code: toAutofillCode(code, timeOffset), remembered } };
+            await clearPickRequest();
+            const { otp } = toAutofillCode(code, timeOffset);
+            // The asking document where the browser identifies it, else its
+            // frame; the page also checks it's still on the same site
+            const target = request.documentId ? { documentId: request.documentId } : { frameId: request.frameId };
+            try {
+                const filled = (await browser.tabs.sendMessage(
+                    request.tabId,
+                    { type: "FILL_OTP", code: otp, host: request.host },
+                    target as Browser.Tabs.SendMessageOptionsType
+                )) as { success?: boolean } | undefined;
+                if (!filled?.success) throw new Error("Not filled");
+            } catch {
+                return {
+                    success: false,
+                    error: remembered
+                        ? "The page has closed or moved on. The code is linked to the site now."
+                        : "The page has closed or moved on",
+                };
+            }
+            return { success: true, data: { remembered } };
         }
 
         case "SYNC_CODES": {

@@ -86,6 +86,10 @@ export const App: React.FC = () => {
     // Bumped after a site is linked to a code, so the matches are asked for again
     const [siteMatchVersion, setSiteMatchVersion] = useState(0);
     const [siteNotice, setSiteNotice] = useState<string | null>(null);
+    // Site of a page that asked for a code ("Pick a code for this site"), and
+    // whether to link the picked code to it
+    const [pickHost, setPickHost] = useState<string | null>(null);
+    const [pickRemember, setPickRemember] = useState(true);
     const [password, setPassword] = useState("");
     const [pin, setPin] = useState("");
     const [usePinUnlock, setUsePinUnlock] = useState(true);
@@ -403,9 +407,60 @@ export const App: React.FC = () => {
         return () => clearInterval(interval);
     }, [view, codes, timeOffset]);
 
+    // The site to suggest codes for: a page waiting for a code to be picked,
+    // otherwise the tab the popup is open over
     useEffect(() => {
-        getCurrentSiteHost().then(setSiteHost).catch(() => setSiteHost(null));
+        let cancelled = false;
+        (async () => {
+            try {
+                const response = await sendMessage<{ success: boolean; data?: { host: string | null } }>({
+                    type: "GET_PICK_REQUEST",
+                });
+                const host = response?.data?.host;
+                if (host) {
+                    if (!cancelled) {
+                        setPickHost(host);
+                        setSiteHost(host);
+                    }
+                    return;
+                }
+            } catch {
+                // No pick request; fall back to the current tab
+            }
+            const host = await getCurrentSiteHost().catch(() => null);
+            if (!cancelled) setSiteHost(host);
+        })();
+        return () => {
+            cancelled = true;
+        };
     }, []);
+
+    // Fill a code into the page that asked, linking it to that site if wanted
+    const handlePickForPage = async (code: Code) => {
+        try {
+            const response = await sendMessage<{ success: boolean; error?: string }>({
+                type: "PICK_FOR_PAGE",
+                id: code.id,
+                remember: pickRemember,
+            });
+            if (response.success) {
+                window.close();
+                return;
+            }
+            setSiteNotice(response.error || "Couldn't fill the code");
+        } catch (e) {
+            setSiteNotice(e instanceof Error ? e.message : "Couldn't fill the code");
+        }
+        handleCancelPick();
+    };
+
+    const handleCancelPick = () => {
+        setPickHost(null);
+        sendMessage({ type: "CANCEL_PICK_REQUEST" }).catch(() => {
+            // Expires by itself
+        });
+        getCurrentSiteHost().then(setSiteHost).catch(() => setSiteHost(null));
+    };
 
     // Match codes to the current site. Asks the background so custom domain
     // mappings apply, as they do for the in-page autofill icon.
@@ -1429,6 +1484,26 @@ export const App: React.FC = () => {
             )}
 
             <div className="codes-list">
+                {pickHost && (
+                    <div className="pick-banner" role="status">
+                        <div className="pick-banner-text">
+                            Click a code to fill it on <strong>{pickHost}</strong>
+                        </div>
+                        <div className="pick-banner-row">
+                            <label className="pick-banner-remember">
+                                <input
+                                    type="checkbox"
+                                    checked={pickRemember}
+                                    onChange={(e) => setPickRemember(e.target.checked)}
+                                />
+                                Remember it for this site
+                            </label>
+                            <button className="pick-banner-cancel" onClick={handleCancelPick}>
+                                Cancel
+                            </button>
+                        </div>
+                    </div>
+                )}
                 {siteNotice && <div className="codes-section-label" role="status">{siteNotice}</div>}
                 {filteredCodes.length === 0 ? (
                     <div className="empty-state">
@@ -1469,7 +1544,8 @@ export const App: React.FC = () => {
                                     hidden={hideCodes}
                                     onEdit={handleEditCode}
                                     onPin={handlePinCode}
-                                    onLinkSite={siteHost && !isSiteMatch ? handleLinkSite : undefined}
+                                    onSelect={pickHost ? handlePickForPage : undefined}
+                                    onLinkSite={siteHost && !isSiteMatch && !pickHost ? handleLinkSite : undefined}
                                     linkSiteLabel={siteHost ? `Use for ${siteHost}` : undefined}
                                 />
                             </div>

@@ -21,6 +21,8 @@ interface CodeCardProps {
     onPin?: (code: Code) => void;
     /** Link the current site to this code (shown only for codes that don't match it yet) */
     onLinkSite?: (code: Code) => void;
+    /** Clicking the card picks it (for a page waiting for a code) instead of copying */
+    onSelect?: (code: Code) => void;
     linkSiteLabel?: string;
 }
 
@@ -33,6 +35,7 @@ export const CodeCard: React.FC<CodeCardProps> = ({
     onEdit,
     onPin,
     onLinkSite,
+    onSelect,
     linkSiteLabel = "Use for this site",
 }) => {
     const [copied, setCopied] = useState(false);
@@ -114,6 +117,10 @@ export const CodeCard: React.FC<CodeCardProps> = ({
         hidden ? <HideableCode value={value} masked={masked} /> : prettyFormatCode(value);
 
     const handleCardClick = async () => {
+        if (onSelect) {
+            onSelect(code);
+            return;
+        }
         try {
             await navigator.clipboard.writeText(displayOtp);
             setCopied(true);

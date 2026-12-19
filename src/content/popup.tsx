@@ -10,7 +10,7 @@ import { prettyFormatCode } from "@shared/code";
 import { ACCENT_COLORS, getResolvedAccentColor, getResolvedTheme } from "@shared/useTheme";
 import { renderDuckeyIconDataUrl } from "@shared/icon";
 import { browser, sendMessage } from "@shared/browser";
-import type { AutofillAuthState, AutofillCode, CodeName, DetectionProblem } from "@shared/types";
+import type { AutofillAuthState, AutofillCode, DetectionProblem } from "@shared/types";
 import { answerReportSuggestion } from "./reportSuggestions";
 
 type ResolvedTheme = "light" | "dark";
@@ -37,15 +37,12 @@ const themeColors = {
     },
 };
 
-type DropdownView = "matches" | "search" | "confirm";
-
 interface DropdownProps {
     matches: AutofillCode[];
     onFill: (code: string) => void;
     onClose: () => void;
     theme: ResolvedTheme;
     accentColor: string;
-    domain: string;
     /** "Hide codes" setting: show dots until the eye button is clicked */
     hideCodes: boolean;
 }
@@ -62,22 +59,14 @@ const Dropdown: React.FC<DropdownProps> = ({
     onClose,
     theme,
     accentColor,
-    domain,
     hideCodes,
 }) => {
     // Codes arrive finished from the background; refreshed once one rolls over
     const [codes, setCodes] = useState<AutofillCode[]>(matches);
     const [now, setNow] = useState(() => Date.now());
-    const [view, setView] = useState<DropdownView>("matches");
-    const [codeNames, setCodeNames] = useState<CodeName[] | null>(null);
-    const [searchQuery, setSearchQuery] = useState("");
-    const [selectedCode, setSelectedCode] = useState<CodeName | null>(null);
-    const [saving, setSaving] = useState(false);
-    const [saved, setSaved] = useState(false);
     // The hidden code shown with the eye button, if any
     const [revealedId, setRevealedId] = useState<string | null>(null);
     const dropdownRef = useRef<HTMLDivElement>(null);
-    const searchInputRef = useRef<HTMLInputElement>(null);
 
     // Hide a shown code again after a while
     useEffect(() => {
@@ -109,37 +98,6 @@ const Dropdown: React.FC<DropdownProps> = ({
         };
     }, [stale]);
 
-    // Load code names when switching to search view
-    useEffect(() => {
-        if (view === "search" && codeNames === null) {
-            sendMessage<{ success: boolean; data?: { codes: CodeName[] } }>({
-                type: "LIST_CODE_NAMES",
-            }).then((response) => {
-                if (response?.success && response.data?.codes) {
-                    setCodeNames(response.data.codes);
-                }
-            });
-        }
-    }, [view, codeNames]);
-
-    // Focus search input when entering search view
-    useEffect(() => {
-        if (view === "search" && searchInputRef.current) {
-            setTimeout(() => searchInputRef.current?.focus(), 100);
-        }
-    }, [view]);
-
-    // Search results (memoized to prevent infinite re-renders)
-    const searchResults = useMemo(() => {
-        const query = searchQuery.trim().toLowerCase();
-        return (codeNames ?? []).filter(
-            (code) =>
-                !query ||
-                code.issuer.toLowerCase().includes(query) ||
-                code.account?.toLowerCase().includes(query)
-        );
-    }, [codeNames, searchQuery]);
-
     // Close on outside click
     useEffect(() => {
         const handleClickOutside = (e: MouseEvent) => {
@@ -158,52 +116,20 @@ const Dropdown: React.FC<DropdownProps> = ({
         };
     }, [onClose]);
 
+    // Picking a code for a site no code matches happens in the toolbar popup,
+    // which a page can't hide or draw over to trick the user into clicking
+    const pickInDuckey = useCallback(() => {
+        sendMessage({ type: "OPEN_POPUP", pick: true }).catch(() => {
+            // Background unavailable; the toolbar icon still works
+        });
+        onClose();
+    }, [onClose]);
+
     // Fill a matching code
     const fillMatch = useCallback((code: AutofillCode) => {
         const { otp } = liveOtp(code);
         if (otp) onFill(otp);
     }, [onFill]);
-
-    // Ask the background for a code picked in search, remembering it for this
-    // site if asked, then fill it
-    const pickCode = useCallback(async (code: CodeName, remember: boolean) => {
-        setSaving(remember);
-        try {
-            const response = await sendMessage<{
-                success: boolean;
-                data?: { code: AutofillCode; remembered: boolean };
-            }>({ type: "PICK_AUTOFILL_CODE", id: code.id, remember });
-            if (!response?.success || !response.data) return;
-            const { otp } = liveOtp(response.data.code);
-            if (!otp) return;
-            if (response.data.remembered) {
-                setSaved(true);
-                setTimeout(() => onFill(otp), 500);
-            } else {
-                onFill(otp);
-            }
-        } catch (e) {
-            console.error("Failed to get code:", e);
-        } finally {
-            setSaving(false);
-        }
-    }, [onFill]);
-
-    // Handle code selection from search
-    const handleSelectCode = useCallback((code: CodeName) => {
-        // If user was in search view (no matches), offer to save mapping
-        if (matches.length === 0) {
-            setSelectedCode(code);
-            setView("confirm");
-        } else {
-            void pickCode(code, false);
-        }
-    }, [matches.length, pickCode]);
-
-    // Handle confirming the fill (with or without saving mapping)
-    const handleConfirmFill = useCallback((saveMapping: boolean) => {
-        if (selectedCode) void pickCode(selectedCode, saveMapping);
-    }, [selectedCode, pickCode]);
 
     const colors = { ...themeColors[theme], accent: accentColor };
 
@@ -236,31 +162,6 @@ const Dropdown: React.FC<DropdownProps> = ({
             fontWeight: 600,
             color: colors.textPrimary,
             flex: 1,
-        },
-        backButton: {
-            background: "none",
-            border: "none",
-            cursor: "pointer",
-            padding: "4px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            color: colors.textMuted,
-        },
-        searchContainer: {
-            padding: "8px 16px",
-            borderBottom: `1px solid ${colors.stroke}`,
-        },
-        searchInput: {
-            width: "100%",
-            padding: "8px 12px",
-            fontSize: "14px",
-            border: `1px solid ${colors.stroke}`,
-            borderRadius: "6px",
-            backgroundColor: colors.background,
-            color: colors.textPrimary,
-            outline: "none",
-            boxSizing: "border-box",
         },
         list: {
             maxHeight: "280px",
@@ -357,212 +258,7 @@ const Dropdown: React.FC<DropdownProps> = ({
             cursor: "pointer",
             textAlign: "center",
         },
-        confirmContainer: {
-            padding: "16px",
-        },
-        confirmText: {
-            fontSize: "14px",
-            color: colors.textPrimary,
-            marginBottom: "12px",
-            lineHeight: 1.5,
-        },
-        confirmDomain: {
-            fontWeight: 600,
-            color: colors.accent,
-        },
-        confirmIssuer: {
-            fontWeight: 600,
-        },
-        buttonRow: {
-            display: "flex",
-            gap: "8px",
-        },
-        confirmButton: {
-            flex: 1,
-            padding: "10px 16px",
-            fontSize: "14px",
-            fontWeight: 600,
-            border: "none",
-            borderRadius: "6px",
-            cursor: "pointer",
-        },
-        saveButton: {
-            backgroundColor: colors.accent,
-            color: "#FFFFFF",
-        },
-        skipButton: {
-            backgroundColor: colors.stroke,
-            color: colors.textPrimary,
-        },
-        savedMessage: {
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: "8px",
-            padding: "16px",
-            color: colors.success,
-            fontSize: "14px",
-            fontWeight: 600,
-        },
     };
-
-    // Render confirmation view
-    if (view === "confirm" && selectedCode) {
-        if (saved) {
-            return (
-                <div ref={dropdownRef} style={styles.dropdown}>
-                    <div style={styles.header}>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                            <rect width="24" height="24" rx="5.25" fill={colors.accent} />
-                            <path d="M6.75 10.5C4.13 9.94 1.69 10.5 1.69 12C1.69 13.5 4.13 14.06 6.75 13.5Z" fill="#F7A325" />
-                            <path d="M11.25 10.31H21A.75.75 0 0 1 21.75 11.06V12.56A.75.75 0 0 1 21 13.31H20.25V15.75A.56.56 0 0 1 19.69 16.31H18.56A.56.56 0 0 1 18 15.75V13.31H16.88V14.81A.56.56 0 0 1 16.31 15.38H15.19A.56.56 0 0 1 14.63 14.81V13.31H11.25Z" fill="#FFF6E0" />
-                            <circle cx="9" cy="11.81" r="5.06" fill="#FFF6E0" />
-                            <circle cx="9.38" cy="10.31" r="0.94" fill="#0A5048" />
-                        </svg>
-                        <span style={styles.headerText}>Duckey</span>
-                    </div>
-                    <div style={styles.savedMessage}>
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-                            <path
-                                d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"
-                                fill={colors.success}
-                            />
-                        </svg>
-                        Mapping saved!
-                    </div>
-                </div>
-            );
-        }
-
-        return (
-            <div ref={dropdownRef} style={styles.dropdown}>
-                <div style={styles.header}>
-                    <button
-                        style={styles.backButton}
-                        onMouseDown={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            setView("search");
-                        }}
-                        title="Back to search"
-                    >
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" />
-                        </svg>
-                    </button>
-                    <span style={styles.headerText}>Save Mapping?</span>
-                </div>
-                <div style={styles.confirmContainer}>
-                    <p style={styles.confirmText}>
-                        Remember <span style={styles.confirmIssuer}>{selectedCode.issuer}</span> for{" "}
-                        <span style={styles.confirmDomain}>{domain}</span>?
-                    </p>
-                    <div style={styles.buttonRow}>
-                        <button
-                            style={{ ...styles.confirmButton, ...styles.skipButton }}
-                            onMouseDown={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                handleConfirmFill(false);
-                            }}
-                            disabled={saving}
-                        >
-                            Just fill
-                        </button>
-                        <button
-                            style={{ ...styles.confirmButton, ...styles.saveButton }}
-                            onMouseDown={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                handleConfirmFill(true);
-                            }}
-                            disabled={saving}
-                        >
-                            {saving ? "Saving..." : "Save & fill"}
-                        </button>
-                    </div>
-                </div>
-            </div>
-        );
-    }
-
-    // Render search view
-    if (view === "search") {
-        return (
-            <div ref={dropdownRef} style={styles.dropdown}>
-                <div style={styles.header}>
-                    {matches.length > 0 && (
-                        <button
-                            style={styles.backButton}
-                            onMouseDown={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                setView("matches");
-                            }}
-                            title="Back to matches"
-                        >
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                                <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" />
-                            </svg>
-                        </button>
-                    )}
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                        <rect width="24" height="24" rx="5.25" fill={colors.accent} />
-                        <path d="M6.75 10.5C4.13 9.94 1.69 10.5 1.69 12C1.69 13.5 4.13 14.06 6.75 13.5Z" fill="#F7A325" />
-                        <path d="M11.25 10.31H21A.75.75 0 0 1 21.75 11.06V12.56A.75.75 0 0 1 21 13.31H20.25V15.75A.56.56 0 0 1 19.69 16.31H18.56A.56.56 0 0 1 18 15.75V13.31H16.88V14.81A.56.56 0 0 1 16.31 15.38H15.19A.56.56 0 0 1 14.63 14.81V13.31H11.25Z" fill="#FFF6E0" />
-                        <circle cx="9" cy="11.81" r="5.06" fill="#FFF6E0" />
-                        <circle cx="9.38" cy="10.31" r="0.94" fill="#0A5048" />
-                    </svg>
-                    <span style={styles.headerText}>Search All Codes</span>
-                </div>
-                <div style={styles.searchContainer}>
-                    <input
-                        ref={searchInputRef}
-                        type="text"
-                        placeholder="Search by name or account..."
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        onKeyDown={(e) => e.stopPropagation()}
-                        onKeyUp={(e) => e.stopPropagation()}
-                        onKeyPress={(e) => e.stopPropagation()}
-                        style={styles.searchInput}
-                    />
-                </div>
-                <div style={styles.list}>
-                    {searchResults.length === 0 ? (
-                        <div style={styles.empty}>
-                            {codeNames === null ? "Loading codes..." : "No codes found"}
-                        </div>
-                    ) : (
-                        searchResults.map((code) => (
-                            <div
-                                key={code.id}
-                                style={styles.item}
-                                onMouseDown={(e) => {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    handleSelectCode(code);
-                                }}
-                                onMouseEnter={(e) => {
-                                    (e.currentTarget as HTMLDivElement).style.backgroundColor = colors.backgroundHover;
-                                }}
-                                onMouseLeave={(e) => {
-                                    (e.currentTarget as HTMLDivElement).style.backgroundColor = "transparent";
-                                }}
-                            >
-                                <div style={styles.itemInfo}>
-                                    <div style={styles.issuer}>{code.issuer}</div>
-                                    {code.account && (
-                                        <div style={styles.account}>{code.account}</div>
-                                    )}
-                                </div>
-                            </div>
-                        ))
-                    )}
-                </div>
-            </div>
-        );
-    }
 
     // Render matches view (default)
     return (
@@ -649,7 +345,7 @@ const Dropdown: React.FC<DropdownProps> = ({
                     onMouseDown={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
-                        setView("search");
+                        pickInDuckey();
                     }}
                 >
                     Pick a code for this site
@@ -977,7 +673,6 @@ interface AutofillIconProps {
     autoFillSingleMatch: boolean;
     /** False on pages where automatic filling is not allowed (not HTTPS) */
     autoFillAllowed?: boolean;
-    domain: string;
     authState?: AutofillAuthState;
     openOnShow?: boolean;
     autoFillPaused?: boolean;
@@ -993,7 +688,6 @@ const AutofillIcon: React.FC<AutofillIconProps> = ({
     inputElement,
     autoFillSingleMatch,
     autoFillAllowed = true,
-    domain,
     authState,
     openOnShow = false,
     autoFillPaused = false,
@@ -1133,7 +827,6 @@ const AutofillIcon: React.FC<AutofillIconProps> = ({
                     onClose={() => setIsOpen(false)}
                     theme={theme}
                     accentColor={accentColor}
-                    domain={domain}
                     hideCodes={hideCodes}
                 />
             )}
@@ -1226,9 +919,6 @@ export const showPopup = (
 
     if (!inputElement) return;
 
-    // Get current domain
-    const domain = window.location.hostname;
-
     // Create shadow host
     shadowHost = document.createElement("div");
     shadowHost.id = "ente-auth-icon-host";
@@ -1249,7 +939,6 @@ export const showPopup = (
             inputElement={inputElement}
             autoFillSingleMatch={autoFillSingleMatch}
             autoFillAllowed={autoFillAllowed}
-            domain={domain}
             authState={authState}
             openOnShow={openOnShow}
             autoFillPaused={autoFillPaused}

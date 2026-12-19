@@ -263,12 +263,27 @@ const handleMessage = (
     _sender: Browser.Runtime.MessageSender,
     sendResponse: (response: unknown) => void
 ): boolean => {
-    const msg = message as { type?: string; code?: string; target?: "context" | "prompt" | "none" };
+    const msg = message as {
+        type?: string;
+        code?: string;
+        host?: string;
+        target?: "context" | "prompt" | "none";
+    };
     if (msg.type === "FILL_OTP" && msg.code && currentDetection) {
+        // A code picked in the toolbar popup is for one site: don't fill it
+        // if this frame has since moved to another
+        if (msg.host !== undefined && msg.host !== window.location.hostname) {
+            sendResponse({ success: false });
+            return false;
+        }
         void fillRespectingSettings(currentDetection, msg.code);
         sendResponse({ success: true });
-    } else if (msg.type === "AUTH_STATE_CHANGED") {
-        // Sent by the background on login / unlock / lock / logout (issue #22)
+    } else if (msg.type === "FILL_OTP") {
+        // No code field here anymore
+        sendResponse({ success: false });
+    } else if (msg.type === "AUTH_STATE_CHANGED" || msg.type === "SITE_CODES_CHANGED") {
+        // Sent by the background on login / unlock / lock / logout (issue #22),
+        // and when the codes a site gets change (a site linked in the popup)
         refreshIcon();
     } else if (msg.type === "OPEN_PICKER_AT_CONTEXT_TARGET") {
         openPickerAtContextTarget();
