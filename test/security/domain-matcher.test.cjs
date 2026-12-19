@@ -119,6 +119,28 @@ test("new installs require explicit automatic-fill opt-in", async () => {
     assert.equal(settings.autoSubmit, false);
 });
 
+test("updating keeps autofill on for installs that never saved settings", async () => {
+    for (const [stored, fill, submit] of [
+        [undefined, true, true],
+        [{ autoFillSingleMatch: false, autoSubmit: false }, false, false],
+        [{ theme: "dark", autoFillSingleMatch: true, autoSubmit: false }, true, false],
+    ]) {
+        const store = stored === undefined ? {} : { settings: stored };
+        const load = createLoader({ "@shared/browser": { browser: { storage: { local: {
+            get: async (key) => ({ [key]: store[key] }),
+            set: async (items) => Object.assign(store, items),
+            remove: async () => {},
+        } } } } });
+        const { settingsStorage } = load("src/background/storage.ts");
+        await settingsStorage.keepAutofillOnForUpdate();
+        const settings = await settingsStorage.getSettings();
+        assert.equal(settings.autoFillSingleMatch, fill);
+        assert.equal(settings.autoSubmit, submit);
+        // The vault timeout an old install falls back to is unchanged
+        if (stored === undefined) assert.equal(settings.vaultTimeout, "never");
+    }
+});
+
 test("the legacy autofill opt-in is preserved for automatic filling only", async () => {
     const load = createLoader({ "@shared/browser": { browser: {
         storage: { local: { get: async () => ({ settings: { autofillEnabled: true } }) } },

@@ -147,9 +147,8 @@ Duckey matches codes to websites using built-in domain mappings for common servi
 
 New installs require you to choose a code and submit the form yourself. You can
 opt into automatic filling and submission in Settings; both run only on HTTPS
-pages. Preferences you saved earlier (including the older autofill toggle for
-automatic filling) are kept. Installs that never saved a setting now start with
-automatic filling and submitting off.
+pages. Updating keeps your current choices, including for installs that never
+changed a setting, which stay on.
 
 Matching uses the bundled service-domain mappings, an issuer that is itself a
 full domain (not a shared suffix such as `github.io` or `co.uk`), or a custom
