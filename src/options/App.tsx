@@ -515,6 +515,16 @@ export const App: React.FC = () => {
                                     onChange={() => handleToggle("autoSubmit")}
                                 />
                             </Row>
+                            <Row
+                                title="Match codes by name"
+                                description="Also match a code to a site with the same name. When off, only built-in sites, sites you add and exact domain names match."
+                            >
+                                <Switch
+                                    label="Match codes by name"
+                                    checked={settings.matchByName}
+                                    onChange={() => handleToggle("matchByName")}
+                                />
+                            </Row>
                             <Row title="Show autofill icon in code fields" description="Click it to pick a code.">
                                 <Switch
                                     label="Show autofill icon in code fields"
@@ -697,18 +707,6 @@ export const App: React.FC = () => {
                         title="Site matching"
                         description="Tell Duckey which code belongs to a site when it can't work it out. A domain covers its subdomains too."
                     >
-                        <Card>
-                            <Row
-                                title="Match sites by code name"
-                                description="Suggests a code when its name is the same as the site's, like Vaultwarden on vaultwarden.org. A look-alike site can have the same name, so these codes are never filled until you pick them. Add the site below to allow that."
-                            >
-                                <Switch
-                                    label="Match sites by code name"
-                                    checked={settings.matchByName}
-                                    onChange={() => handleToggle("matchByName")}
-                                />
-                            </Row>
-                        </Card>
                         <Card>
                             <div className="card-header">
                                 <h2>

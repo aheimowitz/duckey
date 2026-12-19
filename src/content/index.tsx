@@ -175,7 +175,6 @@ const renderIconForCurrentDetection = async (openPicker = false): Promise<void> 
             autoFillSingleMatch &&
             autoFillAllowed &&
             matches.length === 1 &&
-            !matches[0]!.byName &&
             (await claimReportSuggestion());
         if (seq !== renderSeq || !currentDetection) return;
 

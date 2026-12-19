@@ -133,7 +133,7 @@ const mostSpecificMappings = (hostname: string): CustomDomainMapping[] => {
  *
  * @param codes The list of codes to search.
  * @param domain The domain to match against.
- * @param options.matchByName Fall back to codes named like the site when nothing else matches.
+ * @param options.matchByName Also match codes named like the site.
  * @returns Sorted list of matches with confidence scores.
  */
 export const matchCodesToDomain = (
@@ -143,7 +143,6 @@ export const matchCodesToDomain = (
 ): DomainMatch[] => {
     const hostname = domain.toLowerCase();
     const matches: DomainMatch[] = [];
-    const nameMatches: DomainMatch[] = [];
     const siteName = matchByName ? normalizeIssuer(getSiteName(hostname) ?? "") : "";
     const specificMappings = mostSpecificMappings(hostname);
 
@@ -215,28 +214,24 @@ export const matchCodesToDomain = (
         }
 
         // 3. Same name as the site (confidence: 0.85), e.g. "Vaultwarden" on
-        // vaultwarden.org. Only a guess: the same name under another suffix can
-        // belong to someone else, so it is marked and never filled automatically.
-        const byName = confidence === 0 && siteName.length >= 3 && normalizedIssuer === siteName;
-        if (byName) confidence = 0.85;
+        // vaultwarden.org. Off with the matchByName setting, since a look-alike
+        // site under another suffix can share the name.
+        if (confidence === 0 && siteName.length >= 3 && normalizedIssuer === siteName) {
+            confidence = 0.85;
+        }
 
         // Require a strict minimum confidence threshold (>= 0.8) for any autofill suggestion
         if (confidence >= MIN_MATCH_CONFIDENCE) {
             // Boost pinned codes slightly within their tier
             const pinnedBoost = code.codeDisplay?.pinned ? 0.001 : 0;
-            const match = { code, confidence: confidence + pinnedBoost };
-            if (byName) nameMatches.push({ ...match, byName });
-            else matches.push(match);
+            matches.push({ code, confidence: confidence + pinnedBoost });
         }
     }
 
-    // A guess never competes with a real match
-    const result = matches.length > 0 ? matches : nameMatches;
-
     // Sort by confidence descending
-    result.sort((a, b) => b.confidence - a.confidence);
+    matches.sort((a, b) => b.confidence - a.confidence);
 
-    return result;
+    return matches;
 };
 
 /**

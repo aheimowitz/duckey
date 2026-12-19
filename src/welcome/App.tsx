@@ -286,9 +286,8 @@ const AutofillStep: React.FC<{ settings: ExtensionSettings; save: SaveFn }> = ({
         </div>
 
         <div className="welcome-callout">
-            Duckey fills on its own only on HTTPS pages, and only for services it knows, codes named after a full
-            domain, and sites you add. A code that just shares the site's name is suggested, but you have to pick
-            it, since a look-alike site can have that name too. <strong>{LET_ME_PICK}</strong> with <strong>Submit after filling</strong> off gives you a
+            Matching goes by the site's name, so a look-alike site can match too. Duckey fills on its own only on
+            HTTPS pages. <strong>{LET_ME_PICK}</strong> with <strong>Submit after filling</strong> off gives you a
             chance to check the address first.
         </div>
     </>

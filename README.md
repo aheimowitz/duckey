@@ -141,7 +141,7 @@ When you visit a page with a 2FA code field:
 
 With "Fill automatically when one code matches" on, a single matching code is filled automatically.
 
-Duckey matches codes to websites using built-in domain mappings for common services, issuers that are themselves a full domain (like `example.com`), and any custom mappings you add in settings. When none of those match, it suggests a code whose issuer name is the same as the site's name.
+Duckey matches codes to websites using built-in domain mappings for common services, issuers that are themselves a full domain (like `example.com`), and any custom mappings you add in settings. It also matches a code whose name is the same as the site's name, unless you turn that off.
 
 ### Domain matching and automatic filling
 
@@ -155,11 +155,10 @@ Matching uses the bundled service-domain mappings, an issuer that is itself a
 full domain (not a shared suffix such as `github.io` or `co.uk`), or a custom
 domain mapping you save.
 
-If none of those match, Duckey suggests a code with the same name as the site,
-like "Vaultwarden" on vaultwarden.org. That is a guess, since someone else can
-own the same name under another suffix, so these codes are never filled
-automatically: you have to pick them, or add the site in Settings → Site
-matching. You can turn this off there with "Match sites by code name".
+With "Match codes by name" on (Settings → Autofill, on by default), a code also
+matches a site with the same name, like "Vaultwarden" on vaultwarden.org, and is
+filled and submitted like any other match. A look-alike site under another
+suffix can share the name, so turn it off to match only the ways above.
 
 ## Privacy
 
