@@ -184,6 +184,7 @@ const renderIconForCurrentDetection = async (openPicker = false): Promise<void> 
             autoFillAllowed,
             autoFillPaused,
             suggestPausedReport,
+            hideCodes: settings?.hideCodes ?? false,
         });
     } catch (error) {
         const errorMessage = error instanceof Error ? error.message : String(error);

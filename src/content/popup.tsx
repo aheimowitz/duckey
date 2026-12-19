@@ -46,7 +46,15 @@ interface DropdownProps {
     theme: ResolvedTheme;
     accentColor: string;
     domain: string;
+    /** "Hide codes" setting: show dots until the eye button is clicked */
+    hideCodes: boolean;
 }
+
+/** How long a hidden code stays visible once shown, as in the toolbar popup */
+const REVEAL_MS = 10_000;
+
+/** Dots in place of a code's characters, grouped like the code */
+const maskCode = (otp: string): string => prettyFormatCode("0".repeat(otp.length)).replace(/0/g, "\u2022");
 
 const Dropdown: React.FC<DropdownProps> = ({
     matches,
@@ -55,6 +63,7 @@ const Dropdown: React.FC<DropdownProps> = ({
     theme,
     accentColor,
     domain,
+    hideCodes,
 }) => {
     // Codes arrive finished from the background; refreshed once one rolls over
     const [codes, setCodes] = useState<AutofillCode[]>(matches);
@@ -65,8 +74,17 @@ const Dropdown: React.FC<DropdownProps> = ({
     const [selectedCode, setSelectedCode] = useState<CodeName | null>(null);
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
+    // The hidden code shown with the eye button, if any
+    const [revealedId, setRevealedId] = useState<string | null>(null);
     const dropdownRef = useRef<HTMLDivElement>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
+
+    // Hide a shown code again after a while
+    useEffect(() => {
+        if (!revealedId) return;
+        const timer = setTimeout(() => setRevealedId(null), REVEAL_MS);
+        return () => clearTimeout(timer);
+    }, [revealedId]);
 
     // Tick every second for the countdown and rollover
     useEffect(() => {
@@ -281,6 +299,18 @@ const Dropdown: React.FC<DropdownProps> = ({
             whiteSpace: "nowrap",
             overflow: "hidden",
             textOverflow: "ellipsis",
+        },
+        eyeButton: {
+            background: "none",
+            border: "none",
+            cursor: "pointer",
+            padding: "4px",
+            marginRight: "8px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            color: colors.textMuted,
+            flexShrink: 0,
         },
         otpContainer: {
             display: "flex",
@@ -553,6 +583,7 @@ const Dropdown: React.FC<DropdownProps> = ({
                 ) : (
                     codes.map((code) => {
                         const live = liveOtp(code, now);
+                        const masked = hideCodes && revealedId !== code.id;
                         return (
                         <div
                             key={code.id}
@@ -575,9 +606,28 @@ const Dropdown: React.FC<DropdownProps> = ({
                                     <div style={styles.account}>{code.account}</div>
                                 )}
                             </div>
+                            {hideCodes && (
+                                <button
+                                    style={styles.eyeButton}
+                                    onMouseDown={(e) => {
+                                        // Show or hide only; don't fill
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        setRevealedId(masked ? code.id : null);
+                                    }}
+                                    title={masked ? "Show code" : "Hide code"}
+                                    aria-label={masked ? "Show code" : "Hide code"}
+                                >
+                                    {masked ? <EyeIcon /> : <EyeOffIcon />}
+                                </button>
+                            )}
                             <div style={styles.otpContainer}>
-                                <div style={styles.otp}>
-                                    {prettyFormatCode(live.otp)}
+                                <div
+                                    style={styles.otp}
+                                    role={masked ? "img" : undefined}
+                                    aria-label={masked ? "Hidden code" : undefined}
+                                >
+                                    {masked ? maskCode(live.otp) : prettyFormatCode(live.otp)}
                                 </div>
                                 <div style={styles.progressBarContainer}>
                                     <div
@@ -933,6 +983,8 @@ interface AutofillIconProps {
     autoFillPaused?: boolean;
     /** Show the "Auto-fill paused" report suggestion (already claimed by the caller) */
     suggestPausedReport?: boolean;
+    /** "Hide codes" setting */
+    hideCodes?: boolean;
 }
 
 const AutofillIcon: React.FC<AutofillIconProps> = ({
@@ -946,6 +998,7 @@ const AutofillIcon: React.FC<AutofillIconProps> = ({
     openOnShow = false,
     autoFillPaused = false,
     suggestPausedReport = false,
+    hideCodes = false,
 }) => {
     // Treat unknown auth state as authenticated so we never block on a missing field.
     const isAuthenticated = !authState || (authState.isLoggedIn && authState.isUnlocked);
@@ -1081,6 +1134,7 @@ const AutofillIcon: React.FC<AutofillIconProps> = ({
                     theme={theme}
                     accentColor={accentColor}
                     domain={domain}
+                    hideCodes={hideCodes}
                 />
             )}
             {showPausedPrompt && !isOpen && (
@@ -1157,12 +1211,14 @@ export const showPopup = (
         autoFillAllowed = true,
         autoFillPaused = false,
         suggestPausedReport = false,
+        hideCodes = false,
     }: {
         placement?: "inside" | "outside";
         openOnShow?: boolean;
         autoFillAllowed?: boolean;
         autoFillPaused?: boolean;
         suggestPausedReport?: boolean;
+        hideCodes?: boolean;
     } = {}
 ): void => {
     // Remove existing icon
@@ -1197,6 +1253,7 @@ export const showPopup = (
             authState={authState}
             openOnShow={openOnShow}
             autoFillPaused={autoFillPaused}
+            hideCodes={hideCodes}
             suggestPausedReport={suggestPausedReport}
         />
     );
@@ -1326,3 +1383,19 @@ export const hideReportSuggestion = (): void => {
     suggestionHost?.remove();
     suggestionHost = null;
 };
+
+// Eye icon (show a hidden code), as in the toolbar popup
+const EyeIcon: React.FC = () => (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+        <circle cx="12" cy="12" r="3" />
+    </svg>
+);
+
+// Crossed-out eye icon (hide it again)
+const EyeOffIcon: React.FC = () => (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+        <line x1="1" y1="1" x2="23" y2="23" />
+    </svg>
+);
