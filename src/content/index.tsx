@@ -291,18 +291,6 @@ const handleMessage = (
     return false;
 };
 
-// Storage keys whose changes mean the user logged in/out, locked, or unlocked
-// the vault and the inline icon needs to update its state.
-const AUTH_RELATED_STORAGE_KEYS = new Set([
-    "authToken",
-    "keyAttributes",
-    "masterKey",
-    "masterKeySession",
-    // Firefox MV2 fallback prefix used by sessionStore
-    "session_masterKey",
-    "session_masterKeySession",
-]);
-
 /**
  * Initialize the content script.
  */
@@ -314,18 +302,10 @@ const init = (): void => {
         handleMessage as Parameters<typeof browser.runtime.onMessage.addListener>[0]
     );
 
-    // Refresh the icon when auth state changes (login / unlock / lock / logout
-    // happening in the popup or another tab).
-    try {
-        browser.storage.onChanged.addListener((changes) => {
-            const keys = Object.keys(changes);
-            if (keys.some((k) => AUTH_RELATED_STORAGE_KEYS.has(k))) {
-                refreshIcon();
-            }
-        });
-    } catch (e) {
-        console.warn("[Ente Auth] storage.onChanged listener unavailable:", e);
-    }
+    // Auth state changes (login / unlock / lock / logout) arrive as
+    // AUTH_STATE_CHANGED from the background. Nothing listens to
+    // storage.onChanged here: its events carry the changed values into this
+    // page's process.
 
     // Offer to report fields Duckey missed or picked wrongly
     startMissDetection(() => currentDetection);

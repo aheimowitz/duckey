@@ -57,9 +57,10 @@ const AUTH_CHANGING_MESSAGES = new Set<string>([
 ]);
 
 /**
- * Tell content scripts in every tab that auth state changed. They can't rely on
- * storage.onChanged for this: the unlocked master key lives in storage.session,
- * whose changes don't reach content scripts (issue #22).
+ * Tell content scripts in every tab that auth state changed. This is their only
+ * signal: everything persistent lives in the extension's IndexedDB, which
+ * content scripts can't see, and the unlocked master key may be in
+ * storage.session, whose changes don't reach them either (issue #22).
  */
 const broadcastAuthStateChanged = async (): Promise<void> => {
     // Extension pages (e.g. a popped-out popup window) listen on runtime messages
