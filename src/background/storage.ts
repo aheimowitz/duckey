@@ -4,6 +4,7 @@
  */
 import { browser } from "@shared/browser";
 import { normalizeMappingDomain } from "@shared/domain-matcher";
+import { extensionDb } from "./extension-db";
 import type { BiometricConfig, Code, CustomDomainMapping, ExtensionSettings, KeyAttributes, VaultTimeout } from "@shared/types";
 
 // Storage keys
@@ -36,25 +37,123 @@ const KEYS = {
     TIME_OFFSET: "timeOffset",
 } as const;
 
-/**
- * Local storage operations (persistent).
- */
-export const localStore = {
+interface PersistentBackend {
+    get<T>(key: string): Promise<T | undefined>;
+    set(key: string, value: unknown): Promise<void>;
+    remove(keys: string | string[]): Promise<void>;
+    keys(): Promise<string[]>;
+    clear(): Promise<void>;
+}
+
+/** storage.local, which content scripts can read and write; only a fallback */
+const storageLocalBackend: PersistentBackend = {
     async get<T>(key: string): Promise<T | undefined> {
         const result = await browser.storage.local.get(key);
         return result[key] as T | undefined;
     },
-
     async set(key: string, value: unknown): Promise<void> {
         await browser.storage.local.set({ [key]: value });
     },
+    async remove(keys: string | string[]): Promise<void> {
+        await browser.storage.local.remove(keys);
+    },
+    async keys(): Promise<string[]> {
+        return Object.keys(await browser.storage.local.get(null));
+    },
+    async clear(): Promise<void> {
+        await browser.storage.local.clear();
+    },
+};
 
-    async remove(key: string): Promise<void> {
-        await browser.storage.local.remove(key);
+/**
+ * Move everything older versions kept in storage.local into the extension's
+ * IndexedDB, then delete it from storage.local. A value already in IndexedDB
+ * wins. Safe to run again: whatever is left in storage.local is moved next time.
+ */
+const migrateFromStorageLocal = async (): Promise<void> => {
+    const items = await browser.storage.local.get(null);
+    const keys = Object.keys(items);
+    if (keys.length === 0) return;
+    await extensionDb.addMissing(items);
+    await browser.storage.local.remove(keys);
+};
+
+let backendPromise: Promise<PersistentBackend> | null = null;
+
+/**
+ * The extension's IndexedDB, once older data is moved into it. If IndexedDB
+ * can't be used at all, storage.local keeps the extension working as before.
+ */
+const persistentBackend = (): Promise<PersistentBackend> => {
+    backendPromise ??= (async () => {
+        try {
+            await extensionDb.keys();
+        } catch (e) {
+            console.error("Extension IndexedDB unavailable; falling back to storage.local:", e);
+            return storageLocalBackend;
+        }
+        try {
+            await migrateFromStorageLocal();
+        } catch (e) {
+            // Retried on the next start; until then old values stay readable
+            // below, so nothing is lost
+            console.error("Failed to move data out of storage.local:", e);
+            return migrationPendingBackend;
+        }
+        return extensionDb;
+    })();
+    return backendPromise;
+};
+
+/**
+ * Used for the rest of a run whose migration failed: reads fall back to
+ * storage.local for anything not moved yet, writes go to IndexedDB only.
+ */
+const migrationPendingBackend: PersistentBackend = {
+    async get<T>(key: string): Promise<T | undefined> {
+        const value = await extensionDb.get<T>(key);
+        return value !== undefined ? value : storageLocalBackend.get<T>(key);
+    },
+    async set(key: string, value: unknown): Promise<void> {
+        await extensionDb.set(key, value);
+        await storageLocalBackend.remove(key);
+    },
+    async remove(keys: string | string[]): Promise<void> {
+        await Promise.all([extensionDb.remove(keys), storageLocalBackend.remove(keys)]);
+    },
+    async keys(): Promise<string[]> {
+        const [db, local] = await Promise.all([extensionDb.keys(), storageLocalBackend.keys()]);
+        return [...new Set([...db, ...local])];
+    },
+    async clear(): Promise<void> {
+        await Promise.all([extensionDb.clear(), storageLocalBackend.clear()]);
+    },
+};
+
+/**
+ * Persistent storage, kept in the extension's own IndexedDB so that web pages
+ * (and the content scripts running in their processes) can't reach it.
+ * Only the background uses this.
+ */
+export const localStore = {
+    async get<T>(key: string): Promise<T | undefined> {
+        return (await persistentBackend()).get<T>(key);
+    },
+
+    async set(key: string, value: unknown): Promise<void> {
+        await (await persistentBackend()).set(key, value);
+    },
+
+    async remove(keys: string | string[]): Promise<void> {
+        await (await persistentBackend()).remove(keys);
+    },
+
+    async keys(): Promise<string[]> {
+        return (await persistentBackend()).keys();
     },
 
     async clear(): Promise<void> {
-        await browser.storage.local.clear();
+        await (await persistentBackend()).clear();
     },
 };
 
@@ -94,13 +193,10 @@ export const sessionStore = {
             await browser.storage.session.clear();
         } else {
             // Clear session-prefixed items from local storage
-            const items = await browser.storage.local.get(null);
-            const sessionKeys = Object.keys(items).filter((k) =>
+            const sessionKeys = (await localStore.keys()).filter((k) =>
                 k.startsWith("session_")
             );
-            if (sessionKeys.length > 0) {
-                await browser.storage.local.remove(sessionKeys);
-            }
+            await localStore.remove(sessionKeys);
         }
     },
 };
@@ -531,13 +627,10 @@ export const clearAccountData = async (
     options: { keepDomainMappings?: boolean } = {}
 ): Promise<void> => {
     await sessionStore.clear();
-    const items = await browser.storage.local.get(null);
     const keep: string[] = [KEYS.SETTINGS, KEYS.WELCOME_SHOWN];
     // Mappings are the user's own configuration, not account secrets: a login
     // replaces the previous account's secrets but must not discard them
     if (options.keepDomainMappings) keep.push(KEYS.CUSTOM_DOMAIN_MAPPINGS);
-    const keysToRemove = Object.keys(items).filter((k) => !keep.includes(k));
-    if (keysToRemove.length > 0) {
-        await browser.storage.local.remove(keysToRemove);
-    }
+    const keysToRemove = (await localStore.keys()).filter((k) => !keep.includes(k));
+    await localStore.remove(keysToRemove);
 };
