@@ -45,6 +45,19 @@ test("known mappings retain boundary checks and reject phishing suffixes", () =>
     }
 });
 
+test("WordPress codes match wordpress.com but not blogs hosted on it", () => {
+    const matcher = createLoader()("src/shared/domain-matcher.ts");
+    for (const issuer of ["WordPress", "WordPress.com", "wordpress.com"]) {
+        const ids = (host) => Array.from(
+            matcher.matchCodesToDomain([code(issuer)], host, { matchByName: true }), (m) => m.code.id
+        );
+        assert.deepEqual(ids("wordpress.com"), [issuer]);
+        assert.deepEqual(ids("attacker.wordpress.com"), []);
+    }
+    // Other built-in services still cover their own subdomains
+    assert.equal(matcher.matchCodesToDomain([code("Microsoft")], "login.microsoftonline.com").length, 1);
+});
+
 test("custom mappings explicitly authorize an unknown issuer", () => {
     const matcher = createLoader()("src/shared/domain-matcher.ts");
     matcher.setCustomMappings([{ domain: "https://login.acme.test/path", issuer: "AcmeSecure", createdAt: 0 }]);
