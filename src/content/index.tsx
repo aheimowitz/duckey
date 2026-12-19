@@ -6,8 +6,8 @@ import type Browser from "webextension-polyfill";
 import { canAutomaticallyFill } from "@shared/autofill-policy";
 import { browser, sendMessage } from "@shared/browser";
 import type {
-    AuthState,
-    DomainMatch,
+    AutofillAuthState,
+    AutofillCode,
     ExtensionSettings,
     MFAFieldDetection,
     PageReportResponse,
@@ -119,8 +119,6 @@ const renderIconForCurrentDetection = async (openPicker = false): Promise<void> 
     if (!currentDetection) return;
     const seq = ++renderSeq;
 
-    const domain = window.location.hostname;
-
     try {
         const settingsResponse = await sendMessageWithRetry<{
             success: boolean;
@@ -134,19 +132,16 @@ const renderIconForCurrentDetection = async (openPicker = false): Promise<void> 
             return;
         }
 
+        // The background works out the site from this frame
         const response = await sendMessageWithRetry<{
             success: boolean;
-            data?: { matches: DomainMatch[]; timeOffset: number; authState?: AuthState };
+            data?: { codes: AutofillCode[]; authState?: AutofillAuthState };
             error?: string;
-        }>({
-            type: "GET_CODES_FOR_DOMAIN",
-            domain,
-        });
+        }>({ type: "GET_AUTOFILL_CODES" });
 
         if (seq !== renderSeq || !currentDetection) return;
 
-        const matches = response?.data?.matches || [];
-        const timeOffset = response?.data?.timeOffset || 0;
+        const matches = response?.data?.codes || [];
         const authState = response?.data?.authState;
         // The user's setting and the HTTPS rule stay separate: the setting alone
         // decides whether the list opens by itself, the rule only blocks filling
@@ -178,7 +173,7 @@ const renderIconForCurrentDetection = async (openPicker = false): Promise<void> 
             (await claimReportSuggestion());
         if (seq !== renderSeq || !currentDetection) return;
 
-        showPopup(matches, timeOffset, (otp: string, userInitiated = true) => {
+        showPopup(matches, (otp: string, userInitiated = true) => {
             if (!currentDetection) return;
             // Cap automatic fills so a wrongly detected field isn't refilled forever
             if (!userInitiated && !recordAutoFill()) return;

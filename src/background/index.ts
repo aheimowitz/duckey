@@ -9,6 +9,7 @@ import { updateToolbarIcon } from "@shared/icon";
 import { matchCodesToDomain, setCustomMappings } from "@shared/domain-matcher";
 import { setApiBaseUrl } from "@shared/api";
 import type {
+    AutofillAuthState,
     ExtensionMessage,
     ExtensionResponse,
 } from "@shared/types";
@@ -19,6 +20,7 @@ import { commitVaultWrite, isCurrentVaultSession, vaultGeneration } from "./vaul
 import { scanQRFromPage } from "./qr-scanner";
 import { getProblemReport, startProblemReport } from "./report";
 import { isOwnCode } from "./own-code";
+import { CONTENT_SCRIPT_MESSAGES, toAutofillCode, toCodeName } from "./autofill-codes";
 import {
     answerSuggestion,
     canSuggest,
@@ -236,6 +238,12 @@ const handleMessage = async (
         console.warn("Rejected message from untrusted sender:", sender.url);
         return { success: false, error: "Unauthorized" };
     }
+    // Content scripts run inside web pages: they get only what in-page
+    // autofill needs, and never secrets
+    if (!isFromExtensionPage(sender) && !CONTENT_SCRIPT_MESSAGES.has(message.type)) {
+        console.warn("Rejected message a content script may not send:", message.type);
+        return { success: false, error: "Unauthorized" };
+    }
 
     switch (message.type) {
         case "GET_AUTH_STATE": {
@@ -390,6 +398,61 @@ const handleMessage = async (
                 return { success: false, error: "Vault state changed" };
             }
             return { success: true, data: { matches, timeOffset, authState } };
+        }
+
+        case "GET_AUTOFILL_CODES": {
+            // Codes matching the site of the frame that asked
+            const generation = vaultGeneration();
+            const { isLoggedIn, isUnlocked } = await getAuthState();
+            const authState: AutofillAuthState = { isLoggedIn, isUnlocked };
+            const codes = await getCodes();
+            setCustomMappings(await customMappingsStorage.getMappings());
+            const { matchByName } = await settingsStorage.getSettings();
+            const matches = matchCodesToDomain(codes, senderHostname(sender), { matchByName });
+            const timeOffset = await getTimeOffset();
+            if (!isCurrentVaultSession(generation)) {
+                return { success: false, error: "Vault state changed" };
+            }
+            const now = Date.now();
+            return {
+                success: true,
+                data: { codes: matches.map(({ code }) => toAutofillCode(code, timeOffset, now)), authState },
+            };
+        }
+
+        case "LIST_CODE_NAMES": {
+            // For the in-page search on a site no code matches yet
+            const generation = vaultGeneration();
+            const codes = await getCodes();
+            if (!isCurrentVaultSession(generation)) {
+                return { success: false, error: "Vault state changed" };
+            }
+            return { success: true, data: { codes: codes.map(toCodeName) } };
+        }
+
+        case "PICK_AUTOFILL_CODE": {
+            // A code picked in the in-page search, optionally remembered for
+            // the site of the frame that asked
+            const generation = vaultGeneration();
+            const code = (await getCodes()).find((c) => c.id === message.id);
+            if (!code) return { success: false, error: "Code not found" };
+            const domain = senderHostname(sender);
+            let remembered = false;
+            if (message.remember && domain) {
+                try {
+                    remembered = await commitVaultWrite(generation, () =>
+                        customMappingsStorage.addMapping({ domain, issuer: code.issuer })
+                    );
+                } catch (e) {
+                    // Still fill the code; the page says it wasn't saved
+                    console.warn("Failed to remember code for site:", e);
+                }
+            }
+            const timeOffset = await getTimeOffset();
+            if (!isCurrentVaultSession(generation)) {
+                return { success: false, error: "Vault state changed" };
+            }
+            return { success: true, data: { code: toAutofillCode(code, timeOffset), remembered } };
         }
 
         case "SYNC_CODES": {

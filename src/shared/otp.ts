@@ -11,15 +11,17 @@ import type { Code } from "./types";
  *
  * @param code The parsed code data.
  * @param timeOffset Millisecond delta to apply to Date.now for TOTP.
+ * @param now The device time to generate for; defaults to Date.now().
  * @returns [currentOTP, nextOTP]
  */
 export const generateOTPs = (
     code: Code,
-    timeOffset: number
+    timeOffset: number,
+    now = Date.now()
 ): [otp: string, nextOTP: string] => {
     let otp: string;
     let nextOTP: string;
-    const timestamp = Date.now() + timeOffset;
+    const timestamp = now + timeOffset;
 
     switch (code.type) {
         case "totp": {
