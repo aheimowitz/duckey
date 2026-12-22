@@ -1155,8 +1155,25 @@ html.theme-light {
     font-size: 14px;
 }
 
-.site-item + .site-item {
+.site-entry + .site-entry {
     border-top: 1px solid var(--stroke);
+}
+
+.site-field {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 12px 8px 60px;
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.site-field-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .site-item-initial {

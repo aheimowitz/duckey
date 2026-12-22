@@ -448,7 +448,8 @@ const MFA_LABEL_PATTERNS = [
 /**
  * Check if a string matches any MFA pattern.
  * Underscores count as hyphens so snake_case names (e.g. Rails'
- * "user[two_factor_code]") match the hyphenated patterns.
+ * "user[two_factor_code]") match the hyphenated patterns, and curly
+ * apostrophes as straight ones ("we’ve sent").
  */
 const matchesPattern = (value: string | null, patterns: string[]): boolean =>
     findPattern(value, patterns) !== null;
@@ -459,7 +460,7 @@ const matchesPattern = (value: string | null, patterns: string[]): boolean =>
  */
 const findPattern = (value: string | null, patterns: string[]): string | null => {
     if (!value) return null;
-    const lower = value.toLowerCase().replace(/_/g, "-");
+    const lower = value.toLowerCase().replace(/_/g, "-").replace(/\u2019/g, "'");
     return patterns.find((pattern) => lower.includes(pattern)) ?? null;
 };
 
@@ -574,7 +575,24 @@ const getExclusionReason = (input: HTMLInputElement): string | null => {
         found("container id/class", containerText, CONTAINER_EXCLUSION_PATTERNS);
     if (nonMfa) return nonMfa;
 
-    // Out-of-band delivery hints (SMS / email / voice)
+    // When autocomplete="one-time-code" is set or the field names itself
+    // TOTP, only masked phone numbers and emails count: both attributes are
+    // explicit developer intent for an authenticator code, and the phrase
+    // scan false-positives on legitimate TOTP forms that mention SMS or email
+    // anywhere in nearby boilerplate (backup options, help links, footer
+    // copy). A masked destination is precise enough to still apply, and
+    // one-time-code is just as often set on SMS code fields (login.yahoo.com).
+    const namesTotp = /totp/i.test(`${input.name} ${input.id}`);
+    return getDeliveryHint(input, input.autocomplete === "one-time-code" || namesTotp);
+};
+
+/**
+ * The text on or around a field that says its code is sent out of band (SMS /
+ * email / voice), or null. skipPhraseScan leaves out phrases in the text
+ * around the field, which some authenticator pages also contain.
+ */
+export const getDeliveryHint = (input: HTMLInputElement, skipPhraseScan = false): string | null => {
+    const inputLabel = findLabelForInput(input);
     const foundOob = (where: string, value: string | null | undefined): string | null => {
         const match = findOobHint(value ?? null);
         return match ? `${where} matched "${match}"` : null;
@@ -594,19 +612,10 @@ const getExclusionReason = (input: HTMLInputElement): string | null => {
     }
 
     // Walk up a few levels of ancestors looking for OOB hints in nearby text.
-    // When autocomplete="one-time-code" is set or the field names itself
-    // TOTP, only masked phone numbers and emails count: both attributes are
-    // explicit developer intent for an authenticator code, and the phrase
-    // scan false-positives on legitimate TOTP forms that mention SMS or email
-    // anywhere in nearby boilerplate (backup options, help links, footer
-    // copy). A masked destination is precise enough to still apply, and
-    // one-time-code is just as often set on SMS code fields (login.yahoo.com).
     //
     // Past OOB_PHRASE_SCAN_DEPTH, only a masked phone number or email counts,
     // and the scan stops at the input's form so it doesn't reach masked card
     // or account numbers elsewhere on the page.
-    const namesTotp = /totp/i.test(`${input.name} ${input.id}`);
-    const skipPhraseScan = input.autocomplete === "one-time-code" || namesTotp;
     let oobAncestor: HTMLElement | null = input.parentElement;
     let reachedForm = false;
     for (
@@ -920,6 +929,10 @@ const isScannedInput = (input: HTMLInputElement): boolean =>
  */
 const getScannedInputs = (): HTMLInputElement[] => collectInputs(document).filter(isScannedInput);
 
+/** Every input on the page the user can see and type into */
+export const getVisibleInputs = (): HTMLInputElement[] =>
+    collectInputs(document).filter((input) => !!input.offsetParent && !input.readOnly && !input.disabled);
+
 /**
  * Every input under root in document order, including those inside open
  * shadow roots (Authentik renders its code field in a Lit component's
@@ -986,13 +999,14 @@ const looksLikeDigitBoxes = (group: HTMLInputElement[]): boolean => {
 };
 
 /**
- * Detect split OTP inputs (6 adjacent boxes, one character each).
+ * Find every split code input (6 adjacent boxes, one character each),
+ * whatever the code is for.
  *
  * Boxes usually carry maxlength="1". Some sites leave maxlength off and cap
  * the value in script (login.coinbase.com, issue #84); those count when the
  * group looks like digit boxes, so six ordinary text fields never do.
  */
-const detectSplitInputs = (): MFAFieldDetection | null => {
+export const findSplitGroups = (): HTMLInputElement[][] => {
     const allInputs = getScannedInputs().filter(
         (input) =>
             (input.maxLength === 1 || input.maxLength < 0) &&
@@ -1020,13 +1034,19 @@ const detectSplitInputs = (): MFAFieldDetection | null => {
     });
     groups.push(currentGroup);
 
-    // Return the first group of 6 inputs that isn't excluded (SMS / email / promo).
-    // Spot-check the first input — if it carries OOB signals, none of the
-    // siblings in the group are meant for TOTP either.
-    for (const group of groups) {
-        if (group.length !== 6) continue;
-        const allSingleChar = group.every((input) => input.maxLength === 1);
-        if (!allSingleChar && !looksLikeDigitBoxes(group)) continue;
+    return groups.filter(
+        (group) =>
+            group.length === 6 && (group.every((input) => input.maxLength === 1) || looksLikeDigitBoxes(group))
+    );
+};
+
+/**
+ * The first split code input that isn't excluded (SMS / email / promo).
+ * Spot-checks the first box: if it carries OOB signals, none of the siblings
+ * in the group are meant for TOTP either.
+ */
+const detectSplitInputs = (): MFAFieldDetection | null => {
+    for (const group of findSplitGroups()) {
         if (isExcludedField(group[0]!)) continue;
         return {
             element: group[0]!,

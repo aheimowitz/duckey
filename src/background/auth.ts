@@ -59,7 +59,7 @@ export const login = async (
     masterKey?: string
 ): Promise<void> => {
     await transitionVaultSession(async () => {
-        await clearAccountData({ keepDomainMappings: true });
+        await clearAccountData({ keepSiteSetup: true });
         await authStorage.setToken(token);
         await authStorage.setKeyAttributes(keyAttributes);
         await authStorage.setEmail(email);

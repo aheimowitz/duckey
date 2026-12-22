@@ -1,5 +1,6 @@
 /**
- * Notice when detection probably went wrong, and offer to report it:
+ * Notice when detection probably went wrong, and offer to report it (or, for a
+ * missed field, to remember it):
  *
  * - "missed-field": the user entered a code in a field Duckey didn't pick.
  *   With the vault unlocked, a pasted or typed value only counts if it is one
@@ -19,6 +20,7 @@
 import { sendMessage } from "@shared/browser";
 import type { DetectionProblem, MFAFieldDetection } from "@shared/types";
 import { diagnoseField } from "./detector";
+import { describeForSaving, detectionForInput, rememberField } from "./rememberedFields";
 import { showReportSuggestion } from "./popup";
 import { canSuggestReport, claimReportSuggestion } from "./reportSuggestions";
 
@@ -46,6 +48,7 @@ let lastFill: { element: HTMLInputElement; at: number } | null = null;
 const lastChecked = new WeakMap<HTMLInputElement, string>();
 
 let getDetection: () => MFAFieldDetection | null = () => null;
+let onRemembered: (detection: MFAFieldDetection) => void = () => {};
 
 const isDetectedField = (input: HTMLInputElement): boolean => {
     const detection = getDetection();
@@ -55,7 +58,20 @@ const isDetectedField = (input: HTMLInputElement): boolean => {
 const suggest = async (input: HTMLInputElement, problem: DetectionProblem): Promise<void> => {
     if (!input.isConnected || !(await claimReportSuggestion())) return;
     suggestionTarget = input;
-    showReportSuggestion(input, problem);
+    // A missed field can be remembered right away, if it can be found again
+    const detection = detectionForInput(input);
+    const canRemember = problem === "missed-field" && describeForSaving(detection) !== null;
+    showReportSuggestion(
+        input,
+        problem,
+        canRemember
+            ? async () => {
+                  const saved = await rememberField(detection);
+                  if (saved) onRemembered(detection);
+                  return saved;
+              }
+            : undefined
+    );
 };
 
 /**
@@ -124,18 +140,24 @@ const inputFromEvent = (e: Event): HTMLInputElement | null => {
 /**
  * Record that Duckey filled a field, so a non-code entry there soon after can
  * be flagged as a wrong pick. Split fields are skipped: one box can't hold an
- * email or other text.
+ * email or other text. So are fields the user chose, which a detection fix
+ * wouldn't change.
  */
 export const noteDuckeyFill = (detection: MFAFieldDetection): void => {
-    lastFill = detection.type === "split" ? null : { element: detection.element, at: Date.now() };
+    lastFill = detection.type === "split" || detection.remembered ? null : { element: detection.element, at: Date.now() };
 };
 
 /**
  * Start listening. getCurrentDetection returns the field Duckey currently
- * attaches to, if any.
+ * attaches to, if any; handleRemembered is told when the user has a missed
+ * field remembered.
  */
-export const startMissDetection = (getCurrentDetection: () => MFAFieldDetection | null): void => {
+export const startMissDetection = (
+    getCurrentDetection: () => MFAFieldDetection | null,
+    handleRemembered: (detection: MFAFieldDetection) => void
+): void => {
     getDetection = getCurrentDetection;
+    onRemembered = handleRemembered;
 
     document.addEventListener(
         "paste",

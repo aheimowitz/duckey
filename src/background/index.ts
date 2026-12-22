@@ -7,6 +7,7 @@ import { browser, isFirefox, createAlarm, onAlarm, onMessage, onIdleStateChange,
 import { resolveAccentColor } from "@shared/accent";
 import { updateToolbarIcon } from "@shared/icon";
 import { matchCodesToDomain, setCustomMappings } from "@shared/domain-matcher";
+import { parseFingerprint } from "@shared/remembered-field";
 import { setApiBaseUrl } from "@shared/api";
 import type {
     AutofillAuthState,
@@ -14,7 +15,7 @@ import type {
     ExtensionResponse,
 } from "@shared/types";
 import { getAuthState, login, lock, logout, unlock, setPin, removePin, unlockWithPin, setPinLockOnRestart, enableBiometric, disableBiometric, unlockWithBiometric } from "./auth";
-import { settingsStorage, authStorage, codesStorage, customMappingsStorage, welcomeStorage, removeLegacySessionCopies } from "./storage";
+import { settingsStorage, authStorage, codesStorage, customMappingsStorage, rememberedFieldsStorage, welcomeStorage, removeLegacySessionCopies } from "./storage";
 import { getCodes, getTimeOffset, syncCodes, createCode, updateCode, deleteCode } from "./sync";
 import { commitVaultWrite, isCurrentVaultSession, vaultGeneration } from "./vault-session";
 import { scanQRFromPage } from "./qr-scanner";
@@ -129,6 +130,8 @@ onMessage((message, sender, sendResponse) => {
                 void broadcastAuthStateChanged();
             } else if (SITE_CODES_CHANGING_MESSAGES.has(type) && succeeded) {
                 void broadcastToTabs("SITE_CODES_CHANGED");
+            } else if (type === "DELETE_REMEMBERED_FIELD" && succeeded) {
+                void broadcastToTabs("REMEMBERED_FIELDS_CHANGED");
             }
         })
         .catch((error) => {
@@ -545,7 +548,7 @@ const handleMessage = async (
             try {
                 const filled = (await browser.tabs.sendMessage(
                     request.tabId,
-                    { type: "FILL_OTP", code: otp, host: request.host },
+                    { type: "FILL_OTP", code: otp, host: request.host, remember: remembered },
                     target as Browser.Tabs.SendMessageOptionsType
                 )) as { success?: boolean } | undefined;
                 if (!filled?.success) throw new Error("Not filled");
@@ -640,6 +643,29 @@ const handleMessage = async (
                     error: e instanceof Error ? e.message : "Failed to delete mapping",
                 };
             }
+        }
+
+        case "GET_SITE_FIELDS": {
+            return { success: true, data: await rememberedFieldsStorage.getForHost(senderHostname(sender)) };
+        }
+
+        case "REMEMBER_FIELD": {
+            const host = senderHostname(sender);
+            const field = parseFingerprint(message.field);
+            if (!host || !field) return { success: false, error: "This field can't be remembered" };
+            // On the queue logout waits for, so a late write can't outlive it
+            const saved = await commitVaultWrite(vaultGeneration(), () => rememberedFieldsStorage.add(host, field));
+            return saved ? { success: true } : { success: false, error: "Vault state changed" };
+        }
+
+        case "GET_REMEMBERED_FIELDS": {
+            return { success: true, data: await rememberedFieldsStorage.getAll() };
+        }
+
+        case "DELETE_REMEMBERED_FIELD": {
+            const { host, key } = message;
+            const removed = await commitVaultWrite(vaultGeneration(), () => rememberedFieldsStorage.remove(host, key));
+            return removed ? { success: true } : { success: false, error: "Vault state changed" };
         }
 
         case "CREATE_CODE": {

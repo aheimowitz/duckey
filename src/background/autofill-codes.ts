@@ -20,6 +20,10 @@ import type { AutofillCode, Code } from "@shared/types";
 export const CONTENT_SCRIPT_MESSAGES: ReadonlySet<string> = new Set([
     "GET_SETTINGS",
     "GET_AUTOFILL_CODES",
+    // A page can only have its own fields remembered, and codes still go only
+    // to sites they match
+    "GET_SITE_FIELDS",
+    "REMEMBER_FIELD",
     "OPEN_LOGIN_PAGE",
     "OPEN_POPUP",
     "IS_OWN_CODE",

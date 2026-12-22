@@ -22,6 +22,7 @@ Duckey was previously called **Ente Auth Extension**. It's the same project, ren
 
 - **Autofill**: finds 2FA code fields on websites, including split "one box per digit" inputs, and fills the right code with one click
 - **Smart matching**: suggests codes for the site you're on, with custom domain mappings when automatic matching misses
+- **Remembered fields**: if Duckey misses a code field, right-click it, choose "Fill code with Duckey" and tick "Always use this field"
 - **Your whole vault in the toolbar**: view, search, copy, add, edit and delete codes
 - **Add codes by scanning** a QR code on the current page
 - **Tags and pins** to organize your codes
@@ -142,6 +143,20 @@ When you visit a page with a 2FA code field:
 With "Fill automatically when one code matches" on, a single matching code is filled automatically.
 
 Duckey matches codes to websites using built-in domain mappings for common services, issuers that are themselves a full domain (like `example.com`), and any custom mappings you add in settings. It also matches a code whose name is the same as the site's name, unless you turn that off.
+
+### Remembered fields
+
+When Duckey misses a code field, you can have it remembered for that site: tick
+"Always use this field" in the list that "Fill code with Duckey" opens, or use
+the prompt that appears after you enter one of your codes in a missed field. If
+no code matches the site, "Remember for this site" in the toolbar popup saves
+the code and the field together.
+
+A remembered field applies to one exact hostname and is recognized by its
+attributes (name, id, type and so on). Duckey doesn't offer to remember a field
+it couldn't recognize again. It isn't filled automatically while the page says
+a code was sent by text or email, since some sites use one field for both kinds
+of code. Remove remembered fields in Settings → Site matching.
 
 ### Domain matching and automatic filling
 

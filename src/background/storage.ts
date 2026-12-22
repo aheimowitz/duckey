@@ -4,6 +4,7 @@
  */
 import { browser } from "@shared/browser";
 import { normalizeMappingDomain } from "@shared/domain-matcher";
+import { fieldKey, type FieldFingerprint, type RememberedField } from "@shared/remembered-field";
 import { extensionDb } from "./extension-db";
 import type { BiometricConfig, Code, CustomDomainMapping, ExtensionSettings, KeyAttributes, VaultTimeout } from "@shared/types";
 
@@ -16,6 +17,7 @@ const KEYS = {
     SYNC_TIMESTAMP: "syncTimestamp",
     EMAIL: "email",
     CUSTOM_DOMAIN_MAPPINGS: "customDomainMappings",
+    REMEMBERED_FIELDS: "rememberedFields",
     // Set once the getting started guide has been shown (kept across logout)
     WELCOME_SHOWN: "welcomeShown",
     // Master key storage location depends on lockOnBrowserClose setting
@@ -613,6 +615,43 @@ export const customMappingsStorage = {
     },
 };
 
+/** Fields kept per site; saving another drops the oldest */
+const MAX_FIELDS_PER_SITE = 5;
+
+/**
+ * Code fields the user told Duckey to remember, each for one exact hostname.
+ */
+export const rememberedFieldsStorage = {
+    async getAll(): Promise<RememberedField[]> {
+        return (await localStore.get<RememberedField[]>(KEYS.REMEMBERED_FIELDS)) ?? [];
+    },
+
+    /** One site's fields, newest first */
+    async getForHost(host: string): Promise<RememberedField[]> {
+        const fields = (await this.getAll()).filter((f) => f.host === host);
+        return fields.reverse();
+    },
+
+    async add(host: string, field: FieldFingerprint): Promise<void> {
+        const all = await this.getAll();
+        const key = fieldKey(field);
+        const site = all.filter((f) => f.host === host && fieldKey(f) !== key);
+        await localStore.set(KEYS.REMEMBERED_FIELDS, [
+            ...all.filter((f) => f.host !== host),
+            ...site.slice(-(MAX_FIELDS_PER_SITE - 1)),
+            { ...field, host, createdAt: Date.now() },
+        ]);
+    },
+
+    async remove(host: string, key: string): Promise<void> {
+        const all = await this.getAll();
+        await localStore.set(
+            KEYS.REMEMBERED_FIELDS,
+            all.filter((f) => f.host !== host || fieldKey(f) !== key)
+        );
+    },
+};
+
 /**
  * Getting started guide state.
  */
@@ -631,19 +670,19 @@ export const welcomeStorage = {
 
 /**
  * Clear everything tied to the account on logout: credentials, keys, codes,
- * PIN, domain mappings and all session data. Device preferences (settings)
+ * PIN, domain mappings, remembered fields and all session data. Device preferences (settings)
  * survive, so logging out doesn't reset e.g. the vault timeout to "never",
  * and so does the flag that the getting started guide was already shown.
  * Anything not explicitly kept is removed, so new account data is wiped by default.
  */
 export const clearAccountData = async (
-    options: { keepDomainMappings?: boolean } = {}
+    options: { keepSiteSetup?: boolean } = {}
 ): Promise<void> => {
     await sessionStore.clear();
     const keep: string[] = [KEYS.SETTINGS, KEYS.WELCOME_SHOWN];
-    // Mappings are the user's own configuration, not account secrets: a login
+    // Mappings and fields are the user's own configuration, not account secrets: a login
     // replaces the previous account's secrets but must not discard them
-    if (options.keepDomainMappings) keep.push(KEYS.CUSTOM_DOMAIN_MAPPINGS);
+    if (options.keepSiteSetup) keep.push(KEYS.CUSTOM_DOMAIN_MAPPINGS, KEYS.REMEMBERED_FIELDS);
     const keysToRemove = (await localStore.keys()).filter((k) => !keep.includes(k));
     await localStore.remove(keysToRemove);
 };

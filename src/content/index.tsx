@@ -14,10 +14,18 @@ import type {
 } from "@shared/types";
 import { canAutoFill, fillCode, recordAutoFill } from "./autofill";
 import { claimReportSuggestion } from "./reportSuggestions";
-import { getBestMFAField } from "./detector";
+import { getBestMFAField, getDeliveryHint } from "./detector";
 import { collectPageReport } from "./report";
 import { getSuggestionTarget, noteDuckeyFill, startMissDetection } from "./missDetector";
 import { hidePopup, hideReportSuggestion, showPopup } from "./popup";
+import {
+    describeForSaving,
+    detectionForInput,
+    findRememberedField,
+    forgetLoadedFields,
+    loadRememberedFields,
+    rememberField,
+} from "./rememberedFields";
 import "./styles.css";
 
 let currentDetection: MFAFieldDetection | null = null;
@@ -146,10 +154,17 @@ const renderIconForCurrentDetection = async (openPicker = false): Promise<void> 
         // The user's setting and the HTTPS rule stay separate: the setting alone
         // decides whether the list opens by itself, the rule only blocks filling
         const autoFillSingleMatch = settings?.autoFillSingleMatch ?? false;
-        const autoFillAllowed = canAutomaticallyFill(window.location.href, true);
+        // A remembered field can also be the site's SMS or email code field, so
+        // it isn't filled by itself while the page says a code was sent
+        const { remembered, manual } = currentDetection;
+        const autoFillAllowed =
+            canAutomaticallyFill(window.location.href, true) &&
+            !(remembered && getDeliveryHint(currentDetection.element) !== null);
         const isAuthenticated = !authState || (authState.isLoggedIn && authState.isUnlocked);
         const openOnShow = openPicker || (pendingPickerOpen && isAuthenticated);
         pendingPickerOpen = (openPicker || pendingPickerOpen) && !isAuthenticated;
+        // On a field Duckey missed, the picker can also remember it
+        const canRemember = openOnShow && !!manual && describeForSaving(currentDetection) !== null;
 
         // For split-input detections (one digit per box), anchor the icon to
         // the LAST input and place it outside since the individual boxes are
@@ -173,15 +188,19 @@ const renderIconForCurrentDetection = async (openPicker = false): Promise<void> 
             (await claimReportSuggestion());
         if (seq !== renderSeq || !currentDetection) return;
 
-        showPopup(matches, (otp: string, userInitiated = true) => {
+        showPopup(matches, (otp: string, userInitiated = true, remember = false) => {
             if (!currentDetection) return;
+            // Before filling, since filling can submit the form
+            if (remember) void rememberCurrentField();
             // Cap automatic fills so a wrongly detected field isn't refilled forever
             if (!userInitiated && !recordAutoFill()) return;
             void fillRespectingSettings(currentDetection, otp, userInitiated);
         }, anchorElement, autoFillSingleMatch, authState, {
             placement,
             openOnShow,
-            autoFillAllowed,
+            // Open the list instead, so the choice to remember the field shows
+            autoFillAllowed: autoFillAllowed && !canRemember,
+            canRemember,
             autoFillPaused,
             suggestPausedReport,
             hideCodes: settings?.hideCodes ?? false,
@@ -197,15 +216,29 @@ const renderIconForCurrentDetection = async (openPicker = false): Promise<void> 
     }
 };
 
+/** Remember the field the user picked by hand, for the next visit */
+const rememberCurrentField = async (): Promise<void> => {
+    const detection = currentDetection;
+    if (!detection?.manual || !(await rememberField(detection))) return;
+    detection.manual = false;
+    detection.remembered = true;
+};
+
 /**
  * Check for MFA fields and show popup if matches found.
  */
 const checkForMFAFields = async (): Promise<void> => {
-    // Don't check again if we've already shown a popup this page load
-    if (hasShownPopup) return;
+    // Don't check again if we've already shown a popup this page load, except
+    // for a remembered field that turns up after another one was detected
+    const isSettled = () => hasShownPopup && (!currentDetection || !!currentDetection.remembered || !!currentDetection.manual);
+    if (isSettled()) return;
 
-    // Detect MFA fields
-    const detection = getBestMFAField();
+    const fields = await loadRememberedFields();
+    // The user may have picked a field while the list loaded
+    if (isSettled()) return;
+
+    // Fields the user told Duckey to use come before detected ones
+    const detection = findRememberedField(fields) ?? (hasShownPopup ? null : getBestMFAField());
     if (!detection) return;
 
     currentDetection = detection;
@@ -248,7 +281,7 @@ const openPickerAtContextTarget = (): void => {
     // Keep a split detection if the click landed on one of its boxes
     const inDetectedSplit = currentDetection?.splitInputs?.includes(target);
     if (!inDetectedSplit && currentDetection?.element !== target) {
-        currentDetection = { element: target, confidence: 1, type: "single" };
+        currentDetection = { ...detectionForInput(target), manual: true };
     }
     // Stop automatic detection from replacing the user's choice
     hasShownPopup = true;
@@ -267,6 +300,7 @@ const handleMessage = (
         type?: string;
         code?: string;
         host?: string;
+        remember?: boolean;
         target?: "context" | "prompt" | "none";
     };
     if (msg.type === "FILL_OTP" && msg.code && currentDetection) {
@@ -276,6 +310,8 @@ const handleMessage = (
             sendResponse({ success: false });
             return false;
         }
+        // Remembering the code for this site covers a field picked by hand too
+        if (msg.remember) void rememberCurrentField();
         void fillRespectingSettings(currentDetection, msg.code);
         sendResponse({ success: true });
     } else if (msg.type === "FILL_OTP") {
@@ -285,6 +321,13 @@ const handleMessage = (
         // Sent by the background on login / unlock / lock / logout (issue #22),
         // and when the codes a site gets change (a site linked in the popup)
         refreshIcon();
+    } else if (msg.type === "REMEMBERED_FIELDS_CHANGED") {
+        // One was removed in Settings: detect again without it
+        forgetLoadedFields();
+        if (currentDetection?.remembered) {
+            resetState();
+            debouncedCheck();
+        }
     } else if (msg.type === "OPEN_PICKER_AT_CONTEXT_TARGET") {
         openPickerAtContextTarget();
     } else if (msg.type === "COLLECT_PAGE_REPORT") {
@@ -323,7 +366,15 @@ const init = (): void => {
     // page's process.
 
     // Offer to report fields Duckey missed or picked wrongly
-    startMissDetection(() => currentDetection);
+    startMissDetection(
+        () => currentDetection,
+        // Attached without a new icon: the user has already entered a code
+        (detection) => {
+            hidePopup();
+            currentDetection = { ...detection, remembered: true };
+            hasShownPopup = true;
+        }
+    );
 
     // Initial check
     debouncedCheck();

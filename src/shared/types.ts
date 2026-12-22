@@ -1,3 +1,5 @@
+import type { FieldFingerprint } from "./remembered-field";
+
 /**
  * A parsed representation of an OTP code URI.
  */
@@ -200,6 +202,12 @@ export type ExtensionMessage =
     | { type: "GET_CUSTOM_MAPPINGS" }
     | { type: "ADD_CUSTOM_MAPPING"; mapping: Omit<CustomDomainMapping, "createdAt"> }
     | { type: "DELETE_CUSTOM_MAPPING"; domain: string }
+    // Remembered code fields. The first two are for content scripts; their site
+    // is taken from the sending frame.
+    | { type: "GET_SITE_FIELDS" }
+    | { type: "REMEMBER_FIELD"; field: FieldFingerprint }
+    | { type: "GET_REMEMBERED_FIELDS" }
+    | { type: "DELETE_REMEMBERED_FIELD"; host: string; key: string }
     | { type: "CREATE_CODE"; code: CodeFormData }
     | { type: "UPDATE_CODE"; id: string; code: CodeFormData }
     | { type: "DELETE_CODE"; id: string }
@@ -346,6 +354,10 @@ export interface MFAFieldDetection {
     confidence: number;
     type: "single" | "split";
     splitInputs?: HTMLInputElement[];
+    /** The user told Duckey to always use this field */
+    remembered?: boolean;
+    /** Picked by right-clicking a field Duckey didn't detect */
+    manual?: boolean;
 }
 
 /**
