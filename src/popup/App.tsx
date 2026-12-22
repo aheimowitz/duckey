@@ -1505,7 +1505,7 @@ export const App: React.FC = () => {
                                     checked={pickRemember}
                                     onChange={(e) => setPickRemember(e.target.checked)}
                                 />
-                                Remember it for this site
+                                Remember for this site
                             </label>
                             <button className="pick-banner-cancel" onClick={handleCancelPick}>
                                 Cancel

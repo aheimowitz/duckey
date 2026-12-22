@@ -10,6 +10,7 @@ import { applyAccent, useTheme } from "@shared/useTheme";
 import { getBuiltInMappings } from "@shared/domain-matcher";
 import SITE_NAMES from "../data/site-names.json";
 import { biometricLabel, createBiometricCredential, describeBiometricError, isBiometricAvailable } from "@shared/biometric";
+import { fieldKey, type RememberedField } from "@shared/remembered-field";
 import type { AccentTheme, AuthState, BiometricConfig, Code, CustomDomainMapping, ExtensionSettings, ThemeMode } from "@shared/types";
 import { SearchableSelect } from "./SearchableSelect";
 import { AccentChooser } from "./AccentPicker";
@@ -27,6 +28,37 @@ const getExtensionVersion = (): string => {
 };
 
 const WELCOME_URL = browser.runtime.getURL("welcome/index.html");
+
+interface SiteEntry {
+    site: string;
+    mapping?: CustomDomainMapping;
+    fields: RememberedField[];
+}
+
+/** Linked codes and remembered fields as one list of sites, newest first */
+const groupBySite = (mappings: CustomDomainMapping[], fields: RememberedField[]): SiteEntry[] => {
+    const entries = new Map<string, SiteEntry & { latest: number }>();
+    const entryFor = (site: string, createdAt: number) => {
+        const entry = entries.get(site) ?? { site, fields: [], latest: 0 };
+        entry.latest = Math.max(entry.latest, createdAt);
+        entries.set(site, entry);
+        return entry;
+    };
+    for (const mapping of mappings) entryFor(mapping.domain, mapping.createdAt).mapping = mapping;
+    for (const field of fields) entryFor(field.host, field.createdAt).fields.push(field);
+    return [...entries.values()].sort((a, b) => b.latest - a.latest);
+};
+
+const fieldLabel = (field: RememberedField): string =>
+    field.name ?? field.id ?? field.testId ?? "digit boxes";
+
+const RemoveButton: React.FC<{ label: string; onClick: () => void }> = ({ label, onClick }) => (
+    <button className="icon-button danger" onClick={onClick} aria-label={label} title="Remove">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+        </svg>
+    </button>
+);
 
 type SectionId = "autofill" | "lock" | "sites" | "appearance" | "advanced";
 
@@ -108,6 +140,7 @@ export const App: React.FC = () => {
 
     // Domain mappings state
     const [customMappings, setCustomMappings] = useState<CustomDomainMapping[]>([]);
+    const [rememberedFields, setRememberedFields] = useState<RememberedField[]>([]);
     const [codes, setCodes] = useState<Code[]>([]);
     const [newMappingDomain, setNewMappingDomain] = useState("");
     const [newMappingIssuer, setNewMappingIssuer] = useState("");
@@ -134,7 +167,7 @@ export const App: React.FC = () => {
     useEffect(() => {
         const loadData = async () => {
             try {
-                const [settingsResponse, authResponse, mappingsResponse, codesResponse] = await Promise.all([
+                const [settingsResponse, authResponse, mappingsResponse, fieldsResponse, codesResponse] = await Promise.all([
                     sendMessage<{ success: boolean; data?: ExtensionSettings }>({
                         type: "GET_SETTINGS",
                     }),
@@ -143,6 +176,9 @@ export const App: React.FC = () => {
                     }),
                     sendMessage<{ success: boolean; data?: CustomDomainMapping[] }>({
                         type: "GET_CUSTOM_MAPPINGS",
+                    }),
+                    sendMessage<{ success: boolean; data?: RememberedField[] }>({
+                        type: "GET_REMEMBERED_FIELDS",
                     }),
                     sendMessage<{ success: boolean; data?: { codes: Code[]; lastSync?: number } }>({
                         type: "GET_CODES",
@@ -162,6 +198,9 @@ export const App: React.FC = () => {
                 }
                 if (mappingsResponse.success && mappingsResponse.data) {
                     setCustomMappings(mappingsResponse.data);
+                }
+                if (fieldsResponse.success && fieldsResponse.data) {
+                    setRememberedFields(fieldsResponse.data);
                 }
                 if (codesResponse.success && codesResponse.data?.codes) {
                     setCodes(codesResponse.data.codes);
@@ -355,6 +394,27 @@ export const App: React.FC = () => {
             setError(e instanceof Error ? e.message : "Couldn't remove the site");
         }
     };
+
+    // Forget a remembered field
+    const handleDeleteField = async (field: RememberedField) => {
+        const key = fieldKey(field);
+        try {
+            const response = await sendMessage<{ success: boolean; error?: string }>({
+                type: "DELETE_REMEMBERED_FIELD",
+                host: field.host,
+                key,
+            });
+            if (response.success) {
+                setRememberedFields((prev) => prev.filter((f) => f.host !== field.host || fieldKey(f) !== key));
+            } else {
+                setError(response.error || "Couldn't remove the field");
+            }
+        } catch (e) {
+            setError(e instanceof Error ? e.message : "Couldn't remove the field");
+        }
+    };
+
+    const siteEntries = groupBySite(customMappings, rememberedFields);
 
     const openPinSetup = () => {
         setPinValue("");
@@ -705,13 +765,13 @@ export const App: React.FC = () => {
                 {section === "sites" && (
                     <Section
                         title="Site matching"
-                        description="Tell Duckey which code belongs to a site when it can't work it out. A domain covers its subdomains too."
+                        description="Tell Duckey which code belongs to a site when it can't work it out. A domain covers its subdomains too. Code fields you had Duckey remember are listed here as well."
                     >
                         <Card>
                             <div className="card-header">
                                 <h2>
                                     Your sites
-                                    {customMappings.length > 0 && <span className="count-pill">{customMappings.length}</span>}
+                                    {siteEntries.length > 0 && <span className="count-pill">{siteEntries.length}</span>}
                                 </h2>
                             </div>
                             <form
@@ -747,36 +807,46 @@ export const App: React.FC = () => {
                                 </button>
                             </form>
 
-                            {customMappings.length === 0 ? (
+                            {siteEntries.length === 0 ? (
                                 <p className="empty-state">
                                     None yet. Add a site here when Duckey suggests the wrong code there, or none.
                                 </p>
                             ) : (
                                 <ul className="site-list">
-                                    {[...customMappings]
-                                        .sort((a, b) => b.createdAt - a.createdAt)
-                                        .map((mapping) => (
-                                            <li key={mapping.domain} className="site-item">
+                                    {siteEntries.map(({ site, mapping, fields }) => (
+                                        <li key={site} className="site-entry">
+                                            <div className="site-item">
                                                 <span className="site-item-initial" aria-hidden="true">
-                                                    {mapping.domain.charAt(0).toUpperCase()}
+                                                    {site.charAt(0).toUpperCase()}
                                                 </span>
-                                                <span className="site-item-domain">{mapping.domain}</span>
-                                                <svg className="site-item-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                                                    <path d="M5 12h14M13 6l6 6-6 6" />
-                                                </svg>
-                                                <span className="site-item-issuer">{mapping.issuer}</span>
-                                                <button
-                                                    className="icon-button danger"
-                                                    onClick={() => handleDeleteMapping(mapping.domain)}
-                                                    aria-label={`Remove ${mapping.domain}`}
-                                                    title="Remove"
-                                                >
-                                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                                                        <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
-                                                    </svg>
-                                                </button>
-                                            </li>
-                                        ))}
+                                                <span className="site-item-domain">{site}</span>
+                                                {mapping && (
+                                                    <>
+                                                        <svg className="site-item-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                                                            <path d="M5 12h14M13 6l6 6-6 6" />
+                                                        </svg>
+                                                        <span className="site-item-issuer">{mapping.issuer}</span>
+                                                        <RemoveButton
+                                                            label={`Remove ${mapping.domain}`}
+                                                            onClick={() => handleDeleteMapping(mapping.domain)}
+                                                        />
+                                                    </>
+                                                )}
+                                            </div>
+                                            {fields.map((field) => (
+                                                <div key={fieldKey(field)} className="site-field">
+                                                    <span className="site-field-text">
+                                                        Remembered field{" "}
+                                                        <code>{fieldLabel(field)}</code>
+                                                    </span>
+                                                    <RemoveButton
+                                                        label={`Forget field ${fieldLabel(field)} on ${site}`}
+                                                        onClick={() => handleDeleteField(field)}
+                                                    />
+                                                </div>
+                                            ))}
+                                        </li>
+                                    ))}
                                 </ul>
                             )}
                         </Card>

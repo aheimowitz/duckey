@@ -39,8 +39,10 @@ const themeColors = {
 
 interface DropdownProps {
     matches: AutofillCode[];
-    onFill: (code: string) => void;
+    onFill: (code: string, remember: boolean) => void;
     onClose: () => void;
+    /** Offer to always use this field on this site */
+    canRemember: boolean;
     theme: ResolvedTheme;
     accentColor: string;
     /** "Hide codes" setting: show dots until the eye button is clicked */
@@ -57,10 +59,12 @@ const Dropdown: React.FC<DropdownProps> = ({
     matches,
     onFill,
     onClose,
+    canRemember,
     theme,
     accentColor,
     hideCodes,
 }) => {
+    const [remember, setRemember] = useState(false);
     // Codes arrive finished from the background; refreshed once one rolls over
     const [codes, setCodes] = useState<AutofillCode[]>(matches);
     const [now, setNow] = useState(() => Date.now());
@@ -128,8 +132,8 @@ const Dropdown: React.FC<DropdownProps> = ({
     // Fill a matching code
     const fillMatch = useCallback((code: AutofillCode) => {
         const { otp } = liveOtp(code);
-        if (otp) onFill(otp);
-    }, [onFill]);
+        if (otp) onFill(otp, remember);
+    }, [onFill, remember]);
 
     const colors = { ...themeColors[theme], accent: accentColor };
 
@@ -244,6 +248,28 @@ const Dropdown: React.FC<DropdownProps> = ({
             fontSize: "14px",
             fontWeight: 500,
         },
+        remember: {
+            display: "flex",
+            alignItems: "center",
+            gap: "8px",
+            padding: "12px 16px",
+            borderTop: `1px solid ${colors.stroke}`,
+            fontSize: "13px",
+            color: colors.textMuted,
+            cursor: "pointer",
+        },
+        rememberBox: {
+            width: "16px",
+            height: "16px",
+            margin: 0,
+            flexShrink: 0,
+            accentColor: colors.accent,
+            cursor: "pointer",
+        },
+        rememberText: {
+            minWidth: 0,
+            overflowWrap: "anywhere",
+        },
         searchAllButton: {
             display: "block",
             width: "calc(100% - 32px)",
@@ -339,6 +365,19 @@ const Dropdown: React.FC<DropdownProps> = ({
                     })
                 )}
             </div>
+            {canRemember && matches.length > 0 && (
+                // Kept from the document's outside-click handler, which sees
+                // clicks in here as clicks on the shadow host
+                <label style={styles.remember} onMouseDown={(e) => e.stopPropagation()}>
+                    <input
+                        type="checkbox"
+                        style={styles.rememberBox}
+                        checked={remember}
+                        onChange={(e) => setRemember(e.target.checked)}
+                    />
+                    <span style={styles.rememberText}>Always use this field on {window.location.hostname}</span>
+                </label>
+            )}
             {matches.length === 0 && (
                 <button
                     style={styles.searchAllButton}
@@ -507,11 +546,13 @@ const SUGGESTION_TEXT: Record<DetectionProblem, { title: string; message: string
 };
 
 /** How a suggestion card was closed */
-type SuggestionClose = "reported" | "not-now" | "never";
+type SuggestionClose = "reported" | "remembered" | "not-now" | "never";
 
 interface ReportSuggestionCardProps {
     problem: DetectionProblem;
     onClose: (how: SuggestionClose) => void;
+    /** Remember this field; resolves false if it couldn't be saved */
+    onRemember?: () => Promise<boolean>;
     theme: ResolvedTheme;
     accentColor: string;
     /** In its own host next to a field, rather than under the autofill icon */
@@ -526,11 +567,20 @@ interface ReportSuggestionCardProps {
 const ReportSuggestionCard: React.FC<ReportSuggestionCardProps> = ({
     problem,
     onClose,
+    onRemember,
     theme,
     accentColor,
     standalone = false,
 }) => {
     const promptRef = useRef<HTMLDivElement>(null);
+    const [rememberResult, setRememberResult] = useState<"saved" | "failed" | null>(null);
+
+    // Leave the confirmation up long enough to read
+    useEffect(() => {
+        if (rememberResult !== "saved") return;
+        const timer = setTimeout(() => onClose("remembered"), 2500);
+        return () => clearTimeout(timer);
+    }, [rememberResult, onClose]);
 
     // Close on outside click
     useEffect(() => {
@@ -541,7 +591,7 @@ const ReportSuggestionCard: React.FC<ReportSuggestionCardProps> = ({
             // retargeted to its host; those aren't outside clicks
             const host = (prompt.getRootNode() as ShadowRoot).host;
             if (e.target !== host && !prompt.contains(e.target as Node)) {
-                onClose("not-now");
+                onClose(rememberResult === "saved" ? "remembered" : "not-now");
             }
         };
         const timeoutId = setTimeout(() => {
@@ -551,7 +601,7 @@ const ReportSuggestionCard: React.FC<ReportSuggestionCardProps> = ({
             clearTimeout(timeoutId);
             document.removeEventListener("mousedown", handleClickOutside, false);
         };
-    }, [onClose]);
+    }, [onClose, rememberResult]);
 
     const colors = { ...themeColors[theme], accent: accentColor };
 
@@ -622,14 +672,44 @@ const ReportSuggestionCard: React.FC<ReportSuggestionCardProps> = ({
         },
     };
 
+    if (rememberResult === "saved") {
+        return (
+            <div ref={promptRef} style={styles.prompt} role="status">
+                <p style={styles.title}>Field remembered</p>
+                <p style={styles.message}>
+                    Duckey will use it on this site from now on. You can remove it in Settings, under Site matching.
+                </p>
+            </div>
+        );
+    }
+
+    const message = onRemember
+        ? "You entered a code here, but Duckey didn't recognize this as a code field. Duckey can remember it for this site. Reporting it helps fix detection for everyone."
+        : SUGGESTION_TEXT[problem].message;
+
     return (
         <div ref={promptRef} style={styles.prompt}>
             <p style={styles.title}>{SUGGESTION_TEXT[problem].title}</p>
-            <p style={styles.message}>{SUGGESTION_TEXT[problem].message}</p>
+            <p style={styles.message}>
+                {rememberResult === "failed" ? "Duckey couldn't remember this field. You can report it instead." : message}
+            </p>
+            {onRemember && rememberResult === null && (
+                <button
+                    type="button"
+                    style={{ ...styles.primary, flex: "none" }}
+                    onMouseDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        void onRemember().then((saved) => setRememberResult(saved ? "saved" : "failed"));
+                    }}
+                >
+                    Remember this field
+                </button>
+            )}
             <div style={styles.actions}>
                 <button
                     type="button"
-                    style={styles.primary}
+                    style={onRemember && rememberResult === null ? { ...styles.secondary, flex: 1 } : styles.primary}
                     onMouseDown={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
@@ -668,10 +748,11 @@ const ReportSuggestionCard: React.FC<ReportSuggestionCardProps> = ({
 
 interface AutofillIconProps {
     matches: AutofillCode[];
-    onFill: (code: string, userInitiated?: boolean) => void;
+    onFill: (code: string, userInitiated?: boolean, remember?: boolean) => void;
+    canRemember?: boolean;
     inputElement: HTMLInputElement;
     autoFillSingleMatch: boolean;
-    /** False on pages where automatic filling is not allowed (not HTTPS) */
+    /** False where a lone match must not be filled by itself (not HTTPS, a code sent by SMS) */
     autoFillAllowed?: boolean;
     authState?: AutofillAuthState;
     openOnShow?: boolean;
@@ -685,6 +766,7 @@ interface AutofillIconProps {
 const AutofillIcon: React.FC<AutofillIconProps> = ({
     matches,
     onFill,
+    canRemember = false,
     inputElement,
     autoFillSingleMatch,
     autoFillAllowed = true,
@@ -717,7 +799,7 @@ const AutofillIcon: React.FC<AutofillIconProps> = ({
     const [showPausedPrompt, setShowPausedPrompt] = useState(suggestPausedReport);
     const closePausedPrompt = useCallback((how: SuggestionClose = "not-now") => {
         // "Report" is recorded by the report message itself
-        if (how !== "reported") answerReportSuggestion(how);
+        if (how === "not-now" || how === "never") answerReportSuggestion(how);
         setShowPausedPrompt(false);
     }, []);
     const [theme, setTheme] = useState<ResolvedTheme>("dark");
@@ -757,8 +839,8 @@ const AutofillIcon: React.FC<AutofillIconProps> = ({
         setIsOpen(!isOpen);
     };
 
-    const handleFill = (code: string) => {
-        onFill(code);
+    const handleFill = (code: string, remember: boolean) => {
+        onFill(code, true, remember);
         setIsOpen(false);
     };
 
@@ -825,6 +907,7 @@ const AutofillIcon: React.FC<AutofillIconProps> = ({
                     matches={matches}
                     onFill={handleFill}
                     onClose={() => setIsOpen(false)}
+                    canRemember={canRemember}
                     theme={theme}
                     accentColor={accentColor}
                     hideCodes={hideCodes}
@@ -894,7 +977,7 @@ const positionIcon = (
  */
 export const showPopup = (
     matches: AutofillCode[],
-    onFill: (code: string, userInitiated?: boolean) => void,
+    onFill: (code: string, userInitiated?: boolean, remember?: boolean) => void,
     inputElement?: HTMLInputElement,
     autoFillSingleMatch = false,
     authState?: AutofillAuthState,
@@ -902,6 +985,7 @@ export const showPopup = (
         placement = "inside",
         openOnShow = false,
         autoFillAllowed = true,
+        canRemember = false,
         autoFillPaused = false,
         suggestPausedReport = false,
         hideCodes = false,
@@ -909,6 +993,7 @@ export const showPopup = (
         placement?: "inside" | "outside";
         openOnShow?: boolean;
         autoFillAllowed?: boolean;
+        canRemember?: boolean;
         autoFillPaused?: boolean;
         suggestPausedReport?: boolean;
         hideCodes?: boolean;
@@ -939,6 +1024,7 @@ export const showPopup = (
             inputElement={inputElement}
             autoFillSingleMatch={autoFillSingleMatch}
             autoFillAllowed={autoFillAllowed}
+            canRemember={canRemember}
             authState={authState}
             openOnShow={openOnShow}
             autoFillPaused={autoFillPaused}
@@ -996,10 +1082,9 @@ export const isPopupVisible = (): boolean => {
 let suggestionHost: ShadowHostWithCleanup | null = null;
 let suggestionRoot: Root | null = null;
 
-const StandaloneSuggestion: React.FC<{ problem: DetectionProblem; onClose: (how: SuggestionClose) => void }> = ({
-    problem,
-    onClose,
-}) => {
+const StandaloneSuggestion: React.FC<
+    Pick<ReportSuggestionCardProps, "problem" | "onClose" | "onRemember">
+> = ({ problem, onClose, onRemember }) => {
     const [theme, setTheme] = useState<ResolvedTheme | null>(null);
     const [accentColor, setAccentColor] = useState(ACCENT_COLORS.duckey);
     useEffect(() => {
@@ -1012,6 +1097,7 @@ const StandaloneSuggestion: React.FC<{ problem: DetectionProblem; onClose: (how:
         <ReportSuggestionCard
             problem={problem}
             onClose={onClose}
+            onRemember={onRemember}
             theme={theme}
             accentColor={accentColor}
             standalone
@@ -1032,9 +1118,14 @@ const positionSuggestion = (anchor: HTMLElement): void => {
 
 /**
  * Show a report suggestion under a field. Marks the suggestion dismissed for
- * this site once the user answers it in any way.
+ * this site once the user answers it in any way. With onRemember, it offers to
+ * remember the field first.
  */
-export const showReportSuggestion = (anchor: HTMLElement, problem: DetectionProblem): void => {
+export const showReportSuggestion = (
+    anchor: HTMLElement,
+    problem: DetectionProblem,
+    onRemember?: () => Promise<boolean>
+): void => {
     hideReportSuggestion();
 
     suggestionHost = document.createElement("div");
@@ -1046,11 +1137,11 @@ export const showReportSuggestion = (anchor: HTMLElement, problem: DetectionProb
 
     const close = (how: SuggestionClose) => {
         // "Report" is recorded by the report message itself
-        if (how !== "reported") answerReportSuggestion(how);
+        if (how === "not-now" || how === "never") answerReportSuggestion(how);
         hideReportSuggestion();
     };
     suggestionRoot = createRoot(wrapper);
-    suggestionRoot.render(<StandaloneSuggestion problem={problem} onClose={close} />);
+    suggestionRoot.render(<StandaloneSuggestion problem={problem} onClose={close} onRemember={onRemember} />);
     document.body.appendChild(suggestionHost);
 
     positionSuggestion(anchor);

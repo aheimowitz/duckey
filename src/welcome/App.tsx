@@ -208,7 +208,8 @@ const WelcomeStep: React.FC = () => (
                 <RightClickPreview />
                 <h3>Right-click</h3>
                 <p>
-                    Field not detected? Right-click it and choose <em>Fill code with Duckey</em>.
+                    Field not detected? Right-click it and choose <em>Fill code with Duckey</em>. Tick{" "}
+                    <em>Always use this field</em> and Duckey will remember it.
                 </p>
             </div>
         </div>
@@ -450,11 +451,11 @@ const DoneStep: React.FC = () => (
                 </p>
             </div>
             <div className="welcome-tile">
-                <RightClickPreview label="Report a problem with this field" />
+                <RightClickPreview />
                 <h3>Field not working?</h3>
                 <p>
-                    Right-click it and choose <em>Report a problem with this field</em>. Duckey drafts the GitHub
-                    issue for you.
+                    Right-click it, choose <em>Fill code with Duckey</em> and tick <em>Always use this field</em>. To
+                    get it fixed for everyone, choose <em>Report a problem with this field</em> instead.
                 </p>
             </div>
         </div>
@@ -564,7 +565,7 @@ const SiteMatchPreview: React.FC = () => (
     </span>
 );
 
-const RightClickPreview: React.FC<{ label?: string }> = ({ label = "Fill code with Duckey" }) => (
+const RightClickPreview: React.FC = () => (
     <span className="fill-preview use-preview right-click" aria-hidden="true">
         <span className="fill-preview-field">
             <span className="fill-preview-placeholder" />
@@ -574,7 +575,7 @@ const RightClickPreview: React.FC<{ label?: string }> = ({ label = "Fill code wi
             <span className="use-preview-menu-item" />
             <span className="use-preview-menu-item active">
                 <span className="fill-preview-dot" />
-                {label}
+                Fill code with Duckey
             </span>
         </span>
     </span>
