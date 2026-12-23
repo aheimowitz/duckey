@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated: 2026-11-27_
+_Last updated: 2026-12-22_
 
 This policy covers Duckey ("the extension") for Chrome, Edge and Firefox. The extension is an unofficial, community-developed client for [Ente Auth](https://ente.io/auth). It is not run by Ente Technologies, Inc.
 
@@ -30,14 +30,14 @@ This policy covers Duckey ("the extension") for Chrome, Edge and Firefox. The ex
 
 ## Local storage
 
-The extension uses the browser's extension storage (`storage.local` and `storage.session`):
+The extension keeps its data in its own database in your browser (IndexedDB), which websites can't access, and in session storage (`storage.session`). If the browser doesn't let it use the database, it falls back to `storage.local`.
 
 - If the vault timeout is anything other than "never", the decrypted master key is kept only in session storage, and is cleared on lock or when the browser restarts.
-- If you set the vault timeout to "never", the master key stays in local extension storage so the vault stays unlocked across restarts. Anyone with access to your browser profile could read it then.
+- If you set the vault timeout to "never", the master key stays in the extension's database so the vault stays unlocked across restarts. Anyone with access to your browser profile could read it then.
 - If you set a PIN, the master key is stored encrypted with a key derived from that PIN.
 - If you turn on biometric or security key unlock (Windows Hello, Touch ID, a security key or a phone), the master key is stored encrypted with a key derived from a secret that only that authenticator produces after verifying you (the WebAuthn PRF extension). The secret never leaves your devices and is not sent to Ente or anyone else.
 
-Logging out clears all of the extension's stored data.
+Logging out clears your account data, codes, keys, PIN, added sites and remembered fields. Your settings are kept.
 
 ## Permissions
 
