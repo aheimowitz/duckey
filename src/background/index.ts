@@ -16,7 +16,8 @@ import type {
 } from "@shared/types";
 import { getAuthState, login, lock, logout, unlock, setPin, removePin, unlockWithPin, setPinLockOnRestart, enableBiometric, disableBiometric, unlockWithBiometric } from "./auth";
 import { settingsStorage, authStorage, codesStorage, customMappingsStorage, rememberedFieldsStorage, welcomeStorage, removeLegacySessionCopies } from "./storage";
-import { getCodes, getTimeOffset, syncCodes, createCode, updateCode, deleteCode } from "./sync";
+import { createContextMenu, FILL_MENU_ID, REPORT_FIELD_MENU_ID, REPORT_PAGE_MENU_ID } from "./context-menu";
+import { getCodes, getTimeOffset, syncCodes, syncInBackground, createCode, updateCode, deleteCode } from "./sync";
 import { commitVaultWrite, isCurrentVaultSession, vaultGeneration } from "./vault-session";
 import { scanQRFromPage } from "./qr-scanner";
 import { getProblemReport, startProblemReport } from "./report";
@@ -166,37 +167,6 @@ browser.runtime.onInstalled.addListener(({ reason }) => {
     }
 });
 
-// Right-click fallback for fields the MFA detector missed (issue #6): opens the
-// in-page code picker on whichever input was right-clicked.
-const FILL_MENU_ID = "duckey-fill-code";
-// "Report a problem" entries: on a field, and on the toolbar icon for the page
-const REPORT_FIELD_MENU_ID = "duckey-report-field";
-const REPORT_PAGE_MENU_ID = "duckey-report-page";
-
-const createContextMenu = (): void => {
-    browser.contextMenus
-        .removeAll()
-        .then(() => {
-            browser.contextMenus.create({
-                id: FILL_MENU_ID,
-                title: "Fill code with Duckey",
-                contexts: ["editable"],
-            });
-            browser.contextMenus.create({
-                id: REPORT_FIELD_MENU_ID,
-                title: "Report a problem with this field",
-                contexts: ["editable"],
-            });
-            browser.contextMenus.create({
-                id: REPORT_PAGE_MENU_ID,
-                title: "Report a problem on this page",
-                // MV2 Firefox calls the toolbar button "browser_action"
-                contexts: [isFirefox() ? "browser_action" : "action"] as Browser.Menus.ContextType[],
-            });
-        })
-        .catch(console.error);
-};
-
 browser.runtime.onInstalled.addListener(createContextMenu);
 browser.runtime.onStartup.addListener(createContextMenu);
 
@@ -241,11 +211,7 @@ const init = async () => {
     onAlarm(async (alarm) => {
         if (alarm.name === SYNC_ALARM_NAME) {
             console.log("Sync alarm triggered");
-            try {
-                await syncCodes();
-            } catch (e) {
-                console.error("Sync alarm failed:", e);
-            }
+            await syncInBackground();
         }
     });
 };
@@ -316,11 +282,7 @@ const handleMessage = async (
                 await login(message.token, message.keyAttributes, message.email, message.masterKey);
 
                 // Sync codes after successful login
-                try {
-                    await syncCodes();
-                } catch (syncError) {
-                    console.error("Failed to sync after login:", syncError);
-                }
+                await syncInBackground();
                 return { success: true };
             } catch (e) {
                 console.error("Login complete error:", e);
@@ -409,9 +371,7 @@ const handleMessage = async (
                 }
                 if (result === "unlocked") {
                     // Sync codes after unlocking (don't block on sync failure)
-                    syncCodes().catch((syncError) => {
-                        console.error("Failed to sync after unlock:", syncError);
-                    });
+                    void syncInBackground();
                     return { success: true };
                 }
                 return { success: false, error: "Invalid password" };
@@ -714,7 +674,7 @@ const handleMessage = async (
             try {
                 const res = await unlockWithPin(message.pin);
                 if (res.success) {
-                    syncCodes().catch((e) => console.error("Sync after PIN unlock failed:", e));
+                    void syncInBackground();
                     return { success: true };
                 }
                 return { success: false, error: res.error || "Incorrect PIN", lockedOut: res.lockedOut };
@@ -763,7 +723,7 @@ const handleMessage = async (
             try {
                 const res = await unlockWithBiometric(message.prfOutput);
                 if (res.success) {
-                    syncCodes().catch((e) => console.error("Sync after biometric unlock failed:", e));
+                    void syncInBackground();
                     return { success: true };
                 }
                 return { success: false, error: res.error || "Biometric unlock failed" };

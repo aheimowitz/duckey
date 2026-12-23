@@ -3,6 +3,7 @@
  */
 import {
     APIError,
+    NetworkError,
     getAuthCodes,
     getAuthenticatorEntityKey,
     createAuthenticatorEntityKey,
@@ -38,6 +39,11 @@ export const syncCodes = (): Promise<Code[]> => {
     return run;
 };
 
+/** Sync without a caller waiting for the result. doSyncCodes logs any failure. */
+export const syncInBackground = async (): Promise<void> => {
+    await syncCodes().catch(() => {});
+};
+
 /** Join a sync already in progress, or start one. */
 const syncOrJoin = (generation: number): Promise<Code[]> => {
     if (!isCurrentVaultSession(generation)) return Promise.resolve([]);
@@ -46,15 +52,16 @@ const syncOrJoin = (generation: number): Promise<Code[]> => {
 
 const doSyncCodes = async (generation: number): Promise<Code[]> => {
     if (!isCurrentVaultSession(generation)) return [];
-    const token = await getToken();
-    const masterKey = await getMasterKey();
-
-    if (!token || !masterKey || !isCurrentVaultSession(generation)) {
-        console.log("Cannot sync: not logged in or vault locked");
-        return [];
-    }
 
     try {
+        const token = await getToken();
+        const masterKey = await getMasterKey();
+
+        if (!token || !masterKey || !isCurrentVaultSession(generation)) {
+            console.log("Cannot sync: not logged in or vault locked");
+            return [];
+        }
+
         console.log("Syncing codes from remote...");
         const { codes, timeOffset } = await getAuthCodes(token, masterKey);
 
@@ -71,7 +78,13 @@ const doSyncCodes = async (generation: number): Promise<Code[]> => {
         return committed && isCurrentVaultSession(generation) ? codes : [];
     } catch (e) {
         if (!isCurrentVaultSession(generation)) return [];
-        console.error("Failed to sync codes:", e);
+        if (e instanceof NetworkError) {
+            // Normal while offline or waking from sleep; the next sync tries again.
+            // Not console.error, which Chrome lists on the extension's errors page
+            console.log("Couldn't reach the server to sync codes:", e.message);
+        } else {
+            console.error("Failed to sync codes:", e);
+        }
         throw e;
     }
 };

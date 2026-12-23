@@ -46,14 +46,19 @@ export const authenticatedFetch = async (
     token: string,
     options?: RequestInit
 ): Promise<Response> => {
-    const response = await fetch(url, {
-        ...options,
-        headers: {
-            ...options?.headers,
-            "X-Auth-Token": token,
-            "X-Client-Package": "io.ente.auth.web",
-        },
-    });
+    let response: Response;
+    try {
+        response = await fetch(url, {
+            ...options,
+            headers: {
+                ...options?.headers,
+                "X-Auth-Token": token,
+                "X-Client-Package": "io.ente.auth.web",
+            },
+        });
+    } catch (e) {
+        throw new NetworkError(e instanceof Error ? e.message : String(e));
+    }
 
     if (!response.ok) {
         const errorText = await response.text();
@@ -63,6 +68,16 @@ export const authenticatedFetch = async (
 
     return response;
 };
+
+/**
+ * The server couldn't be reached at all, e.g. while offline.
+ */
+export class NetworkError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = "NetworkError";
+    }
+}
 
 /**
  * API error class.
