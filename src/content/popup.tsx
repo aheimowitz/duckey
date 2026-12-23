@@ -575,13 +575,6 @@ const ReportSuggestionCard: React.FC<ReportSuggestionCardProps> = ({
     const promptRef = useRef<HTMLDivElement>(null);
     const [rememberResult, setRememberResult] = useState<"saved" | "failed" | null>(null);
 
-    // Leave the confirmation up long enough to read
-    useEffect(() => {
-        if (rememberResult !== "saved") return;
-        const timer = setTimeout(() => onClose("remembered"), 2500);
-        return () => clearTimeout(timer);
-    }, [rememberResult, onClose]);
-
     // Close on outside click
     useEffect(() => {
         const handleClickOutside = (e: MouseEvent) => {
@@ -672,74 +665,70 @@ const ReportSuggestionCard: React.FC<ReportSuggestionCardProps> = ({
         },
     };
 
+    // Acts on press, and keeps the press from the page and the field's focus
+    const onPress = (action: () => void) => (e: React.MouseEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        action();
+    };
+    const report = () => {
+        sendMessage({ type: "REPORT_DETECTION_PROBLEM", source: problem }).catch(() => {});
+        onClose("reported");
+    };
+
+    // Remembering already fixed it for this user, so reporting is a favor to
+    // others: offered afterwards, and not as the main button
     if (rememberResult === "saved") {
         return (
             <div ref={promptRef} style={styles.prompt} role="status">
                 <p style={styles.title}>Field remembered</p>
                 <p style={styles.message}>
-                    Duckey will use it on this site from now on. You can remove it in Settings, under Site matching.
+                    Duckey will use it on this site from now on. Want to help fix it for everyone?
                 </p>
+                <div style={styles.actions}>
+                    <button type="button" style={styles.primary} onMouseDown={onPress(() => onClose("remembered"))}>
+                        Done
+                    </button>
+                    <button type="button" style={styles.secondary} onMouseDown={onPress(report)}>
+                        Report it
+                    </button>
+                </div>
             </div>
         );
     }
 
-    const message = onRemember
-        ? "You entered a code here, but Duckey didn't recognize this as a code field. Duckey can remember it for this site. Reporting it helps fix detection for everyone."
-        : SUGGESTION_TEXT[problem].message;
+    const offerRemember = !!onRemember && rememberResult === null;
+    const message = offerRemember
+        ? "You entered a code here, but Duckey didn't recognize this as a code field. Remember it for next time?"
+        : rememberResult === "failed"
+            ? "Duckey couldn't remember this field. You can report it instead."
+            : SUGGESTION_TEXT[problem].message;
 
     return (
         <div ref={promptRef} style={styles.prompt}>
             <p style={styles.title}>{SUGGESTION_TEXT[problem].title}</p>
-            <p style={styles.message}>
-                {rememberResult === "failed" ? "Duckey couldn't remember this field. You can report it instead." : message}
-            </p>
-            {onRemember && rememberResult === null && (
-                <button
-                    type="button"
-                    style={{ ...styles.primary, flex: "none" }}
-                    onMouseDown={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        void onRemember().then((saved) => setRememberResult(saved ? "saved" : "failed"));
-                    }}
-                >
-                    Remember this field
-                </button>
-            )}
+            <p style={styles.message}>{message}</p>
             <div style={styles.actions}>
-                <button
-                    type="button"
-                    style={onRemember && rememberResult === null ? { ...styles.secondary, flex: 1 } : styles.primary}
-                    onMouseDown={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        sendMessage({ type: "REPORT_DETECTION_PROBLEM", source: problem }).catch(() => {});
-                        onClose("reported");
-                    }}
-                >
-                    Report this field
-                </button>
-                <button
-                    type="button"
-                    style={styles.secondary}
-                    onMouseDown={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        onClose("not-now");
-                    }}
-                >
+                {offerRemember ? (
+                    <button
+                        type="button"
+                        style={styles.primary}
+                        onMouseDown={onPress(() => {
+                            void onRemember().then((saved) => setRememberResult(saved ? "saved" : "failed"));
+                        })}
+                    >
+                        Remember this field
+                    </button>
+                ) : (
+                    <button type="button" style={styles.primary} onMouseDown={onPress(report)}>
+                        Report this field
+                    </button>
+                )}
+                <button type="button" style={styles.secondary} onMouseDown={onPress(() => onClose("not-now"))}>
                     Not now
                 </button>
             </div>
-            <button
-                type="button"
-                style={styles.link}
-                onMouseDown={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onClose("never");
-                }}
-            >
+            <button type="button" style={styles.link} onMouseDown={onPress(() => onClose("never"))}>
                 Don't ask on this site
             </button>
         </div>
@@ -1119,7 +1108,7 @@ const positionSuggestion = (anchor: HTMLElement): void => {
 /**
  * Show a report suggestion under a field. Marks the suggestion dismissed for
  * this site once the user answers it in any way. With onRemember, it offers to
- * remember the field first.
+ * remember the field first, and to report it once saved.
  */
 export const showReportSuggestion = (
     anchor: HTMLElement,
