@@ -73,16 +73,23 @@ const storageLocalBackend: PersistentBackend = {
  * Move everything older versions kept in storage.local into the extension's
  * IndexedDB, then delete it from storage.local. A value already in IndexedDB
  * wins. This happens once: content scripts can write storage.local, so
- * anything found there after the move came from a web page and is deleted
- * without being read. Safe to run again if it fails part way.
+ * anything found there after the move is deleted without being read. That
+ * includes anything saved while IndexedDB was unavailable (see
+ * persistentBackend), which can't be told apart from what a web page wrote.
+ * Throws only if the move itself fails, and is then safe to run again.
  */
 const migrateFromStorageLocal = async (): Promise<void> => {
-    const items = await browser.storage.local.get(null);
     if (!(await extensionDb.get(KEYS.MOVED_FROM_STORAGE_LOCAL))) {
+        const items = await browser.storage.local.get(null);
         await extensionDb.addMissing({ ...items, [KEYS.MOVED_FROM_STORAGE_LOCAL]: true });
     }
-    const keys = Object.keys(items);
-    if (keys.length > 0) await browser.storage.local.remove(keys);
+    try {
+        await browser.storage.local.clear();
+    } catch (e) {
+        // Retried on the next start. The data is already moved, so this must not
+        // fail the migration: that would make storage.local readable again
+        console.error("Failed to clear storage.local:", e);
+    }
 };
 
 let backendPromise: Promise<PersistentBackend> | null = null;
