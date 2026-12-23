@@ -11,6 +11,7 @@ import { ACCENT_COLORS, getResolvedAccentColor, getResolvedTheme } from "@shared
 import { renderDuckeyIconDataUrl } from "@shared/icon";
 import { browser, sendMessage } from "@shared/browser";
 import type { AutofillAuthState, AutofillCode, DetectionProblem } from "@shared/types";
+import { placeMenu, watchMenu } from "./menuGuard";
 import { answerReportSuggestion } from "./reportSuggestions";
 
 type ResolvedTheme = "light" | "dark";
@@ -129,11 +130,20 @@ const Dropdown: React.FC<DropdownProps> = ({
         onClose();
     }, [onClose]);
 
+    const guardRef = useRef<ReturnType<typeof watchMenu> | null>(null);
+    useEffect(() => {
+        const guard = watchMenu(shadowHost!);
+        guardRef.current = guard;
+        return guard.stop;
+    }, []);
+
     // Fill a matching code
-    const fillMatch = useCallback((code: AutofillCode) => {
+    const fillMatch = useCallback((code: AutofillCode, item: Element) => {
+        // The user may not have seen what they clicked: let them pick it there
+        if (!guardRef.current?.isSettled(item)) return pickInDuckey();
         const { otp } = liveOtp(code);
         if (otp) onFill(otp, remember);
-    }, [onFill, remember]);
+    }, [onFill, remember, pickInDuckey]);
 
     const colors = { ...themeColors[theme], accent: accentColor };
 
@@ -151,7 +161,8 @@ const Dropdown: React.FC<DropdownProps> = ({
             border: `1px solid ${colors.stroke}`,
             overflow: "hidden",
             zIndex: 2147483647,
-            fontFamily: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+            // Pages can redefine any named font, and with it what the menu says
+            fontFamily: "system-ui, sans-serif",
         },
         header: {
             display: "flex",
@@ -313,7 +324,7 @@ const Dropdown: React.FC<DropdownProps> = ({
                             onMouseDown={(e) => {
                                 e.preventDefault();
                                 e.stopPropagation();
-                                fillMatch(code);
+                                fillMatch(code, e.currentTarget);
                             }}
                             onMouseEnter={(e) => {
                                 (e.currentTarget as HTMLDivElement).style.backgroundColor = colors.backgroundHover;
@@ -955,10 +966,7 @@ const positionIcon = (
         ? rect.right + scrollX + padding
         : rect.right + scrollX - iconSize - padding;
 
-    shadowHost.style.position = "absolute";
-    shadowHost.style.top = `${top}px`;
-    shadowHost.style.left = `${left}px`;
-    shadowHost.style.zIndex = "2147483647";
+    placeMenu(shadowHost, top, left);
 };
 
 /**
@@ -996,7 +1004,7 @@ export const showPopup = (
     // Create shadow host
     shadowHost = document.createElement("div");
     shadowHost.id = "ente-auth-icon-host";
-    shadowHost.style.cssText = "all: initial; position: absolute; z-index: 2147483647;";
+    shadowHost.popover = "manual";
 
     const shadow = shadowHost.attachShadow({ mode: "closed" });
 
@@ -1022,10 +1030,13 @@ export const showPopup = (
         />
     );
 
-    document.body.appendChild(shadowHost);
+    // Everything outside an open modal dialog ignores clicks
+    (inputElement.closest("dialog:modal") ?? document.body).appendChild(shadowHost);
 
     // Position the icon
     positionIcon(inputElement, placement);
+    // Firefox before 125 has no popovers: picking a code goes through the toolbar popup
+    shadowHost.showPopover?.();
 
     // Reposition on scroll/resize
     const handleReposition = () => positionIcon(inputElement, placement);
