@@ -139,3 +139,53 @@ test("storage.local written after the move is deleted, never imported", async ()
     assert.equal(await storage.authStorage.getToken(), undefined);
     assert.equal(b.local.size, 0);
 });
+
+test("data planted between two starts is not imported by the second", async () => {
+    const db = fakeDb();
+    const b = fakeBrowser({ authToken: "dummy-token" });
+    assert.equal(await loadStorage(db, b).authStorage.getToken(), "dummy-token");
+
+    b.local.set("customDomainMappings", [{ domain: "evil.example", issuer: "GitHub", createdAt: 0 }]);
+    const restarted = loadStorage(db, b);
+
+    assert.equal((await restarted.customMappingsStorage.getMappings()).length, 0);
+    assert.equal(await restarted.authStorage.getToken(), "dummy-token");
+    assert.equal(b.local.size, 0);
+});
+
+test("storage.local is not read after the move even if it can't be cleared", async () => {
+    const db = fakeDb();
+    db.data.set("movedFromStorageLocal", true);
+    const b = fakeBrowser({
+        customDomainMappings: [{ domain: "evil.example", issuer: "GitHub", createdAt: 0 }],
+    });
+    const fail = async () => {
+        throw new Error("storage.local failed");
+    };
+    b.browser.storage.local.clear = fail;
+    b.browser.storage.local.remove = fail;
+    const storage = loadStorage(db, b);
+
+    assert.equal((await storage.customMappingsStorage.getMappings()).length, 0);
+    await storage.customMappingsStorage.addMapping({ domain: "example.com", issuer: "Example" });
+    assert.deepEqual(
+        Array.from(db.data.get("customDomainMappings"), (m) => m.domain),
+        ["example.com"]
+    );
+});
+
+test("a move that fails keeps old data readable and is retried on the next start", async () => {
+    const db = fakeDb();
+    const b = fakeBrowser({ authToken: "dummy-token" });
+    const { addMissing } = db.extensionDb;
+    db.extensionDb.addMissing = async () => {
+        throw new Error("write failed");
+    };
+    assert.equal(await loadStorage(db, b).authStorage.getToken(), "dummy-token");
+    assert.equal(b.local.get("authToken"), "dummy-token");
+
+    db.extensionDb.addMissing = addMissing;
+    assert.equal(await loadStorage(db, b).authStorage.getToken(), "dummy-token");
+    assert.equal(db.data.get("authToken"), "dummy-token");
+    assert.equal(b.local.size, 0);
+});
