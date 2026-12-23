@@ -158,6 +158,14 @@ const EXCLUSION_PATTERNS = [
     // A YubiKey types its own 44-character OTP into the field
     "yubikey",
     "yubico",
+    // Chinese: SMS, phone and email codes. Matched only on the field's own
+    // text: nearby, they may just name another sign-in option.
+    "短信验证码",
+    "手机验证码",
+    "邮箱验证码",
+    "邮件验证码",
+    "簡訊驗證碼",
+    "手機驗證碼",
 ];
 
 /**
@@ -246,6 +254,18 @@ const OOB_LABEL_PATTERNS = [
     "via sms",
     "via e-mail",
     "inviato al tuo",
+
+    // Chinese (phrases that ask for or announce a sent code, not the bare
+    // names of SMS codes, which pages also use for the other options)
+    "输入短信验证码",
+    "输入手机验证码",
+    "输入邮箱验证码",
+    "验证码已发送",
+    "已发送至",
+    "已发送到",
+    "驗證碼已發送",
+    "已發送至",
+    "已發送到",
 ];
 
 /**
@@ -273,6 +293,12 @@ const OOB_DELIVERY_PATTERNS = [
     "check your email",
     "check your phone",
     "check your text",
+    "验证码已发送",
+    "已发送至",
+    "已发送到",
+    "驗證碼已發送",
+    "已發送至",
+    "已發送到",
 ];
 
 /**
@@ -406,6 +432,10 @@ const MFA_LABEL_PATTERNS = [
     "code eingeben",
     "6-stelliger code",
     "einmalcode",
+    "einmalpasswort",
+    "einmal-passwort",
+    "einmalkennwort",
+    "einmal-kennwort",
 
     // Portuguese
     "código de verificação",
@@ -1023,6 +1053,14 @@ const sharesNearAncestor = (a: HTMLElement, b: HTMLElement): boolean => {
 const MAX_SPLIT_BOX_WIDTH = 72;
 
 /**
+ * Whether a box's maxlength leaves room for a whole code. Some sites allow
+ * this so a code can be pasted into any box, and spread it out in script
+ * (auth.huaweicloud.com uses maxlength="7", issue #138). Shorter limits are
+ * left out: rows of narrow maxlength="2" fields are dates and times.
+ */
+const fitsWholeCode = (input: HTMLInputElement): boolean => input.maxLength >= 6 && input.maxLength <= 8;
+
+/**
  * Whether a group of boxes without maxlength="1" still looks like one code
  * split across boxes: either narrow boxes on one row, or aria-labels that
  * number the boxes 1 to N in order ("digit 1", "cifra 2", ...).
@@ -1047,13 +1085,14 @@ const looksLikeDigitBoxes = (group: HTMLInputElement[]): boolean => {
  * whatever the code is for.
  *
  * Boxes usually carry maxlength="1". Some sites leave maxlength off and cap
- * the value in script (login.coinbase.com, issue #84); those count when the
- * group looks like digit boxes, so six ordinary text fields never do.
+ * the value in script (login.coinbase.com, issue #84), and some let each box
+ * take a whole pasted code (see fitsWholeCode); those count when the group
+ * looks like digit boxes, so six ordinary text fields never do.
  */
 export const findSplitGroups = (): HTMLInputElement[][] => {
     const allInputs = getScannedInputs().filter(
         (input) =>
-            (input.maxLength === 1 || input.maxLength < 0) &&
+            (input.maxLength === 1 || input.maxLength < 0 || fitsWholeCode(input)) &&
             !!input.offsetParent && // Skip hidden inputs
             // Skip readonly/disabled — MFA boxes are always interactive
             !input.readOnly &&
@@ -1066,9 +1105,9 @@ export const findSplitGroups = (): HTMLInputElement[][] => {
 
     allInputs.forEach((input) => {
         const lastInput = currentGroup[currentGroup.length - 1];
-        // A run never mixes maxlength="1" boxes with unbounded inputs, so a
-        // text field beside six real boxes doesn't make a run of seven.
-        const sameKind = !!lastInput && (lastInput.maxLength === 1) === (input.maxLength === 1);
+        // A run never mixes inputs with different maxlengths, so a text field
+        // beside six real boxes doesn't make a run of seven.
+        const sameKind = !!lastInput && lastInput.maxLength === input.maxLength;
         if (!lastInput || (sameKind && sharesNearAncestor(lastInput, input))) {
             currentGroup.push(input);
         } else {

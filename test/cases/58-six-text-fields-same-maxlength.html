@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>58. Six ordinary text fields with the same maxlength</title>
+    <link rel="stylesheet" href="_shared.css" />
+</head>
+<body>
+    <a class="back" href="../index.html">&larr; Back to index</a>
+    <h1>58. Six ordinary text fields with the same maxlength</h1>
+    <div class="expect no">Should NOT show icon</div>
+
+    <form>
+        <div><label>Part number</label><input type="text" class="single" name="part-number" maxlength="8" /></div>
+        <div><label>Batch</label><input type="text" class="single" name="batch" maxlength="8" /></div>
+        <div><label>Shelf</label><input type="text" class="single" name="shelf" maxlength="8" /></div>
+        <div><label>Rack</label><input type="text" class="single" name="rack" maxlength="8" /></div>
+        <div><label>Supplier</label><input type="text" class="single" name="supplier" maxlength="8" /></div>
+        <div><label>Site</label><input type="text" class="single" name="site" maxlength="8" /></div>
+    </form>
+
+    <p class="hint">Same maxlength on all six, like case 56, but not digit boxes.</p>
+</body>
+</html>
