@@ -34,6 +34,8 @@ const KEYS = {
     PIN_WRAP_NONCE: "pinWrapNonce",
     // Biometric unlock: credential, PRF input and PRF-wrapped master key (local, persists)
     BIOMETRIC: "biometric",
+    // Set once storage.local has been moved into the extension's IndexedDB
+    MOVED_FROM_STORAGE_LOCAL: "movedFromStorageLocal",
     // Session storage (cleared on browser close)
     CODES_CACHE: "codesCache",
     TIME_OFFSET: "timeOffset",
@@ -70,14 +72,17 @@ const storageLocalBackend: PersistentBackend = {
 /**
  * Move everything older versions kept in storage.local into the extension's
  * IndexedDB, then delete it from storage.local. A value already in IndexedDB
- * wins. Safe to run again: whatever is left in storage.local is moved next time.
+ * wins. This happens once: content scripts can write storage.local, so
+ * anything found there after the move came from a web page and is deleted
+ * without being read. Safe to run again if it fails part way.
  */
 const migrateFromStorageLocal = async (): Promise<void> => {
     const items = await browser.storage.local.get(null);
+    if (!(await extensionDb.get(KEYS.MOVED_FROM_STORAGE_LOCAL))) {
+        await extensionDb.addMissing({ ...items, [KEYS.MOVED_FROM_STORAGE_LOCAL]: true });
+    }
     const keys = Object.keys(items);
-    if (keys.length === 0) return;
-    await extensionDb.addMissing(items);
-    await browser.storage.local.remove(keys);
+    if (keys.length > 0) await browser.storage.local.remove(keys);
 };
 
 let backendPromise: Promise<PersistentBackend> | null = null;
@@ -679,7 +684,7 @@ export const clearAccountData = async (
     options: { keepSiteSetup?: boolean } = {}
 ): Promise<void> => {
     await sessionStore.clear();
-    const keep: string[] = [KEYS.SETTINGS, KEYS.WELCOME_SHOWN];
+    const keep: string[] = [KEYS.SETTINGS, KEYS.WELCOME_SHOWN, KEYS.MOVED_FROM_STORAGE_LOCAL];
     // Mappings and fields are the user's own configuration, not account secrets: a login
     // replaces the previous account's secrets but must not discard them
     if (options.keepSiteSetup) keep.push(KEYS.CUSTOM_DOMAIN_MAPPINGS, KEYS.REMEMBERED_FIELDS);

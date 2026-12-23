@@ -99,7 +99,7 @@ test("logout clears account data from the extension database and keeps settings"
     await storage.authStorage.setMasterKey("dummy-key");
     await storage.clearAccountData();
 
-    assert.deepEqual([...db.data.keys()], ["settings"]);
+    assert.deepEqual([...db.data.keys()].sort(), ["movedFromStorageLocal", "settings"]);
     assert.equal(await storage.authStorage.getMasterKey(), undefined);
 });
 
@@ -121,5 +121,21 @@ test("session copies older versions left in storage.local are deleted after the 
     await storage.removeLegacySessionCopies();
 
     assert.equal(b.local.size, 0);
-    assert.deepEqual([...db.data.keys()], ["authToken"]);
+    assert.deepEqual([...db.data.keys()].sort(), ["authToken", "movedFromStorageLocal"]);
+});
+
+test("storage.local written after the move is deleted, never imported", async () => {
+    const db = fakeDb();
+    db.data.set("movedFromStorageLocal", true);
+    db.data.set("settings", { theme: "dark" });
+    // What a compromised page could write through its content script
+    const b = fakeBrowser({
+        customDomainMappings: [{ domain: "evil.example", issuer: "GitHub", createdAt: 0 }],
+        authToken: "dummy-attacker-token",
+    });
+    const storage = loadStorage(db, b);
+
+    assert.equal((await storage.customMappingsStorage.getMappings()).length, 0);
+    assert.equal(await storage.authStorage.getToken(), undefined);
+    assert.equal(b.local.size, 0);
 });
