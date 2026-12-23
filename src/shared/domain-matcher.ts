@@ -44,6 +44,11 @@ const SHARED_HOSTING_SUFFIXES = new Set([
     // Anyone can make a blog here; the service itself signs in on wordpress.com
     "wordpress.com",
 ]);
+/**
+ * Subdomains of a known service where its customers host their own pages:
+ * Azure VMs and Oracle Cloud object storage. Only a custom mapping matches.
+ */
+const CUSTOMER_HOSTED = /(?:^|\.)(?:cloudapp\.azure\.com|objectstorage\.[a-z0-9-]+\.oraclecloud\.com)$/;
 const COUNTRY_SECOND_LEVELS = new Set([
     "co", "com", "org", "net", "edu", "gov", "ac", "ne", "or", "go", "gen", "firm", "ind", "ltd", "me", "asso",
 ]);
@@ -168,6 +173,8 @@ export const matchCodesToDomain = (
         ) {
             confidence = 0.99;
         }
+
+        if (confidence === 0 && CUSTOMER_HOSTED.test(hostname)) continue;
 
         // 1. Exact match (confidence: 1.0)
         if (confidence === 0) {
