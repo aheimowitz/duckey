@@ -62,6 +62,7 @@ const harness = (hooks = {}) => {
         "./storage": storage,
         "@shared/api": {
             APIError: class APIError extends Error {},
+            NetworkError: class NetworkError extends Error {},
             getAuthCodes: async (...args) => hooks.fetchCodes(...args),
         },
         "@shared/code": {},
