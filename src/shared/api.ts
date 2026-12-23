@@ -38,6 +38,11 @@ export const buildApiUrl = (
     return url.toString();
 };
 
+const authHeaders = (token: string) => ({
+    "X-Auth-Token": token,
+    "X-Client-Package": "io.ente.auth.web",
+});
+
 /**
  * Make an authenticated request.
  */
@@ -52,8 +57,7 @@ export const authenticatedFetch = async (
             ...options,
             headers: {
                 ...options?.headers,
-                "X-Auth-Token": token,
-                "X-Client-Package": "io.ente.auth.web",
+                ...authHeaders(token),
             },
         });
     } catch (e) {
@@ -94,9 +98,12 @@ export class APIError extends Error {
 
 /**
  * End the token's session on the server, as Ente's own apps do on logout.
+ * Doesn't use authenticatedFetch, which logs an error if the session is
+ * already gone.
  */
 export const endSession = async (token: string): Promise<void> => {
-    await authenticatedFetch(buildApiUrl("users/logout"), token, { method: "POST" });
+    const response = await fetch(buildApiUrl("users/logout"), { method: "POST", headers: authHeaders(token) });
+    if (!response.ok) throw new APIError(response.status, await response.text());
 };
 
 /**

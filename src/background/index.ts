@@ -386,6 +386,8 @@ const handleMessage = async (
 
         case "LOGOUT": {
             const token = await logout();
+            // Startup may not have set the server yet, and the token must not go to another one
+            setApiBaseUrl((await settingsStorage.getSettings()).serverUrl);
             // Don't hold up the logout: it has to work offline too
             if (token) endSession(token).catch((e) => console.log("Couldn't end the session on the server:", e));
             return { success: true };
