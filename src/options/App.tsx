@@ -577,7 +577,7 @@ export const App: React.FC = () => {
                             </Row>
                             <Row
                                 title="Match codes by name"
-                                description="Also match a code to a site with the same name. When off, only built-in sites, sites you add and exact domain names match."
+                                description="Also suggest a code in the toolbar popup when the site has the same name. Pick it with “Remember for this site” to use it in the page."
                             >
                                 <Switch
                                     label="Match codes by name"

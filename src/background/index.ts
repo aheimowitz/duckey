@@ -429,8 +429,9 @@ const handleMessage = async (
             const authState: AutofillAuthState = { isLoggedIn, isUnlocked };
             const codes = await getCodes();
             setCustomMappings(await customMappingsStorage.getMappings());
-            const { matchByName } = await settingsStorage.getSettings();
-            const matches = matchCodesToDomain(codes, senderHostname(sender), { matchByName });
+            // Not by name: anyone can register a look-alike of a site's name. The
+            // toolbar popup suggests those, and the user links the site from there
+            const matches = matchCodesToDomain(codes, senderHostname(sender));
             const timeOffset = await getTimeOffset();
             if (!isCurrentVaultSession(generation)) {
                 return { success: false, error: "Vault state changed" };

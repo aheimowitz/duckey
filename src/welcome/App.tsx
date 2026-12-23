@@ -280,7 +280,7 @@ const AutofillStep: React.FC<{ settings: ExtensionSettings; save: SaveFn }> = ({
             />
             <ToggleRow
                 label="Match codes by name"
-                description="Also match a code to a site with the same name. When off, only built-in sites, sites you add and exact domain names match."
+                description="Also suggest a code in the toolbar popup when the site has the same name. Pick it with “Remember for this site” to use it in the page."
                 checked={settings.matchByName}
                 onChange={() => save({ matchByName: !settings.matchByName })}
             />
@@ -293,8 +293,8 @@ const AutofillStep: React.FC<{ settings: ExtensionSettings; save: SaveFn }> = ({
         </div>
 
         <div className="welcome-callout">
-            Matching goes by the site's name, so a look-alike site can match too. Duckey fills on its own only on
-            HTTPS pages. <strong>{LET_ME_PICK}</strong> with <strong>Submit after filling</strong> off gives you a
+            Duckey fills on its own only on HTTPS pages, and only on built-in sites, sites you add and exact domain
+            names. <strong>{LET_ME_PICK}</strong> with <strong>Submit after filling</strong> off gives you a
             chance to check the address first.
         </div>
     </>

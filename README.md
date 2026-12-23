@@ -169,10 +169,11 @@ Matching uses the bundled service-domain mappings, an issuer that is itself a
 full domain (not a shared suffix such as `github.io` or `co.uk`), or a custom
 domain mapping you save.
 
-With "Match codes by name" on (Settings → Autofill, on by default), a code also
-matches a site with the same name, like "Vaultwarden" on vaultwarden.org, and is
-filled and submitted like any other match. A look-alike site under another
-suffix can share the name, so turn it off to match only the ways above.
+With "Match codes by name" on (Settings → Autofill, on by default), the toolbar
+popup also suggests a code on a site with the same name, like "Vaultwarden" on
+vaultwarden.org. A look-alike site under another suffix can share the name, so
+the page itself gets the code only once you pick it there with "Remember for
+this site".
 
 ## Privacy
 

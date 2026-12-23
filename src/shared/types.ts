@@ -110,7 +110,7 @@ export interface ExtensionSettings {
      * reports). Default: true
      */
     suggestDetectionReports: boolean;
-    /** Also match a code to a site with the same name (Vaultwarden on vaultwarden.org). Default: true */
+    /** Also suggest a code in the popup on a site with the same name (Vaultwarden on vaultwarden.org). Default: true */
     matchByName: boolean;
     /** Mask codes in the toolbar popup until clicked. Default: false */
     hideCodes: boolean;
