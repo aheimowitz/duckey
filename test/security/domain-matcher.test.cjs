@@ -124,6 +124,22 @@ test("name matching matches same-name sites only when turned on", () => {
     }
 });
 
+test("the popup suggests name matches even when they are off for the page", () => {
+    const matcher = createLoader()("src/shared/domain-matcher.ts");
+    const codes = [code("Vaultwarden"), code("GitHub"), code("Other")];
+    const suggested = (host, matchByName) => Array.from(
+        matcher.suggestCodesForPopup(codes, host, { matchByName }), (m) => [m.code.id, m.inPage]
+    );
+    assert.deepEqual(suggested("vaultwarden.org", true), [["Vaultwarden", true]]);
+    assert.deepEqual(suggested("vaultwarden.org", false), [["Vaultwarden", false]]);
+    assert.deepEqual(suggested("github.com", false), [["GitHub", true]]);
+    assert.deepEqual(suggested("example.org", false), []);
+    // Once linked, the page gets it too, and it comes before name matches
+    matcher.setCustomMappings([{ domain: "vaultwarden.org", issuer: "Other", createdAt: 0 }]);
+    assert.deepEqual(suggested("vaultwarden.org", false), [["Other", true], ["Vaultwarden", false]]);
+    matcher.setCustomMappings([]);
+});
+
 test("name matches are listed alongside, and below, stronger matches", () => {
     const matcher = createLoader()("src/shared/domain-matcher.ts");
     matcher.setCustomMappings([{ domain: "vaultwarden.org", issuer: "Other", createdAt: 0 }]);

@@ -172,7 +172,8 @@ domain mapping you save.
 With "Match codes by name" on (Settings → Autofill, on by default), a code also
 matches a site with the same name, like "Vaultwarden" on vaultwarden.org, and is
 filled and submitted like any other match. A look-alike site under another
-suffix can share the name, so turn it off to match only the ways above.
+suffix can share the name, so turn it off to match only the ways above. The
+toolbar popup still suggests the code then, and can link it to the site.
 
 ## Privacy
 

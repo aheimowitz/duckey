@@ -20,7 +20,7 @@ import {
     isBiometricAvailable,
     isInToolbarPopup,
 } from "@shared/biometric";
-import type { AuthState, BiometricConfig, Code, CodeFormData, DomainMatch, ParsedQRCode } from "@shared/types";
+import type { AuthState, BiometricConfig, Code, CodeFormData, ParsedQRCode, SiteSuggestion } from "@shared/types";
 import { CodeCard } from "./CodeCard";
 import { CodeForm } from "./CodeForm";
 
@@ -86,9 +86,9 @@ export const App: React.FC = () => {
     };
     const [hideCodes, setHideCodes] = useState(false);
     const [timeOffset, setTimeOffset] = useState(0);
-    // Site the popup was opened over, and its matching codes' confidence by id
+    // Site the popup was opened over, and the codes suggested for it by id
     const [siteHost, setSiteHost] = useState<string | null>(null);
-    const [siteMatches, setSiteMatches] = useState<Map<string, number>>(new Map());
+    const [siteMatches, setSiteMatches] = useState<Map<string, SiteSuggestion>>(new Map());
     // Bumped after a site is linked to a code, so the matches are asked for again
     const [siteMatchVersion, setSiteMatchVersion] = useState(0);
     const [siteNotice, setSiteNotice] = useState<string | null>(null);
@@ -479,7 +479,7 @@ export const App: React.FC = () => {
             return;
         }
         let cancelled = false;
-        sendMessage<{ success: boolean; data?: { matches: DomainMatch[] } }>({
+        sendMessage<{ success: boolean; data?: { matches: SiteSuggestion[] } }>({
             type: "GET_CODES_FOR_DOMAIN",
             domain: siteHost,
         })
@@ -488,7 +488,7 @@ export const App: React.FC = () => {
                 const strong = (response.data?.matches ?? []).filter(
                     (m) => m.confidence >= SITE_SUGGESTION_MIN_CONFIDENCE
                 );
-                setSiteMatches(new Map(strong.map((m) => [m.code.id, m.confidence])));
+                setSiteMatches(new Map(strong.map((m) => [m.code.id, m])));
             })
             .catch(() => {
                 if (!cancelled) setSiteMatches(new Map());
@@ -508,7 +508,7 @@ export const App: React.FC = () => {
             });
             setSiteNotice(
                 response.success
-                    ? `${code.issuer} will now be suggested for ${siteHost}`
+                    ? `${code.issuer} is now linked to ${siteHost}`
                     : response.error || "Couldn't save the site"
             );
             if (response.success) setSiteMatchVersion((v) => v + 1);
@@ -539,8 +539,8 @@ export const App: React.FC = () => {
         // Apply sorting: codes for the current site, then pinned, then sort order
         result.sort((a, b) => {
             // Strongest current-site matches come first
-            const aSite = siteMatches.get(a.id) ?? 0;
-            const bSite = siteMatches.get(b.id) ?? 0;
+            const aSite = siteMatches.get(a.id)?.confidence ?? 0;
+            const bSite = siteMatches.get(b.id)?.confidence ?? 0;
             if (aSite !== bSite) {
                 return bSite - aSite;
             }
@@ -1554,7 +1554,7 @@ export const App: React.FC = () => {
                                     onEdit={handleEditCode}
                                     onPin={handlePinCode}
                                     onSelect={pickHost ? handlePickForPage : undefined}
-                                    onLinkSite={siteHost && !isSiteMatch && !pickHost ? handleLinkSite : undefined}
+                                    onLinkSite={siteHost && !siteMatches.get(code.id)?.inPage && !pickHost ? handleLinkSite : undefined}
                                     linkSiteLabel={siteHost ? `Use for ${siteHost}` : undefined}
                                 />
                             </div>

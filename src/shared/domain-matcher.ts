@@ -1,7 +1,7 @@
 /**
  * Domain matching utilities for matching websites to stored auth codes.
  */
-import type { Code, CustomDomainMapping, DomainMatch } from "./types";
+import type { Code, CustomDomainMapping, DomainMatch, SiteSuggestion } from "./types";
 import KNOWN_DOMAIN_MAPPINGS from "../data/domain-mappings.json";
 
 /**
@@ -258,6 +258,23 @@ export const matchCodesToDomain = (
     matches.sort((a, b) => b.confidence - a.confidence);
 
     return matches;
+};
+
+/**
+ * Codes the toolbar popup suggests for a site. Always includes name matches:
+ * the page can't see the popup, and gets a code from it only if the user picks
+ * one. inPage tells which codes the page is offered by itself.
+ */
+export const suggestCodesForPopup = (
+    codes: Code[],
+    domain: string,
+    { matchByName }: { matchByName: boolean }
+): SiteSuggestion[] => {
+    const inPage = new Set(matchCodesToDomain(codes, domain, { matchByName }).map((m) => m.code.id));
+    return matchCodesToDomain(codes, domain, { matchByName: true }).map((m) => ({
+        ...m,
+        inPage: inPage.has(m.code.id),
+    }));
 };
 
 /**
