@@ -36,8 +36,13 @@ import {
 const isFromExtensionPage = (sender: Browser.Runtime.MessageSender): boolean =>
     !!sender.url && sender.url.startsWith(browser.runtime.getURL(""));
 
-/** Hostname of the page a content-script message came from */
+/**
+ * Hostname of the page a content-script message came from. Empty for a
+ * sandboxed frame: the browser doesn't treat it as part of the site it was
+ * loaded from, and sites use one to show content they don't trust.
+ */
 const senderHostname = (sender: Browser.Runtime.MessageSender): string => {
+    if ((sender as { origin?: string }).origin === "null") return "";
     try {
         return new URL(sender.url ?? sender.tab?.url ?? "").hostname;
     } catch {
