@@ -9,7 +9,7 @@
  *   site, until the user resets it in Settings.
  *
  * On top of that, at most MAX_PER_DAY suggestions are shown per day across all
- * sites, and none at all when "Suggest reporting detection problems" is off.
+ * sites, and none at all when "Ask about missed fields" is off.
  */
 import { localStore, settingsStorage } from "./storage";
 
