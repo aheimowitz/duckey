@@ -58,6 +58,27 @@ test("WordPress codes match wordpress.com but not blogs hosted on it", () => {
     assert.equal(matcher.matchCodesToDomain([code("Microsoft")], "login.microsoftonline.com").length, 1);
 });
 
+test("pages hosted by a service's customers match only through a custom mapping", () => {
+    const matcher = createLoader()("src/shared/domain-matcher.ts");
+    const count = (issuer, host) => matcher.matchCodesToDomain([code(issuer)], host, { matchByName: true }).length;
+    const hosted = [
+        ["Microsoft", "shop.westeurope.cloudapp.azure.com"],
+        ["azure.com", "shop.westeurope.cloudapp.azure.com"],
+        ["Oracle", "objectstorage.eu-paris-1.oraclecloud.com"],
+        ["Wasabi", "s3.wasabisys.com"],
+        ["Wasabi", "shop.s3.eu-central-1.wasabisys.com"],
+        ["Auth0", "shop.us.auth0.com"],
+    ];
+    for (const [issuer, host] of hosted) assert.equal(count(issuer, host), 0);
+    assert.equal(count("Microsoft", "portal.azure.com"), 1);
+    assert.equal(count("Oracle", "login.eu-paris-1.oraclecloud.com"), 1);
+    assert.equal(count("Wasabi", "console.wasabisys.com"), 1);
+    assert.equal(count("Auth0", "auth0.auth0.com"), 1);
+    matcher.setCustomMappings(hosted.map(([issuer, domain]) => ({ domain, issuer, createdAt: 0 })));
+    assert.equal(count("Oracle", "objectstorage.eu-paris-1.oraclecloud.com"), 1);
+    matcher.setCustomMappings([]);
+});
+
 test("custom mappings explicitly authorize an unknown issuer", () => {
     const matcher = createLoader()("src/shared/domain-matcher.ts");
     matcher.setCustomMappings([{ domain: "https://login.acme.test/path", issuer: "AcmeSecure", createdAt: 0 }]);

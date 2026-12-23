@@ -43,13 +43,24 @@ const SHARED_HOSTING_SUFFIXES = new Set([
     "azurewebsites.net", "cloudfront.net", "amazonaws.com", "onrender.com", "fly.dev",
     // Anyone can make a blog here; the service itself signs in on wordpress.com
     "wordpress.com",
+    // Azure VMs
+    "cloudapp.azure.com",
 ]);
+/** Shared hosting whose suffix includes a region */
+const REGIONAL_HOSTING_SUFFIXES = [
+    /^objectstorage\.[^.]+\.oraclecloud\.com$/, // Oracle Cloud buckets
+    /^s3(\.[^.]+)?\.wasabisys\.com$/, // Wasabi buckets
+    /^[a-z]{2}(-\d+)?\.auth0\.com$/, // Auth0 tenants; Auth0 itself signs in on auth0.auth0.com
+];
 const COUNTRY_SECOND_LEVELS = new Set([
     "co", "com", "org", "net", "edu", "gov", "ac", "ne", "or", "go", "gen", "firm", "ind", "ltd", "me", "asso",
 ]);
 
+const isSharedHosting = (domain: string): boolean =>
+    SHARED_HOSTING_SUFFIXES.has(domain) || REGIONAL_HOSTING_SUFFIXES.some((suffix) => suffix.test(domain));
+
 const isPublicSuffix = (domain: string): boolean => {
-    if (SHARED_HOSTING_SUFFIXES.has(domain)) return true;
+    if (isSharedHosting(domain)) return true;
     const parts = domain.split(".");
     return parts.length === 2 && parts[1]!.length === 2 && COUNTRY_SECOND_LEVELS.has(parts[0]!);
 };
@@ -62,7 +73,7 @@ const isPublicSuffix = (domain: string): boolean => {
 const getSiteName = (hostname: string): string | undefined => {
     const parts = hostname.split(".");
     for (let i = 0; i < parts.length; i++) {
-        if (SHARED_HOSTING_SUFFIXES.has(parts.slice(i).join("."))) return undefined;
+        if (isSharedHosting(parts.slice(i).join("."))) return undefined;
     }
     if (parts.length === 1) return hostname;
     const suffixLength = isPublicSuffix(parts.slice(-2).join(".")) ? 2 : 1;
@@ -99,6 +110,21 @@ export const normalizeMappingDomain = (input: string): string => {
  */
 const domainMatches = (hostname: string, domain: string): boolean => {
     return hostname === domain || hostname.endsWith(`.${domain}`);
+};
+
+/**
+ * Check if a domain speaks for a hostname: itself and its subdomains, but not
+ * past a public suffix, where they belong to anyone. "azure.com" covers
+ * "portal.azure.com" but not "shop.westeurope.cloudapp.azure.com".
+ */
+const domainCovers = (hostname: string, domain: string): boolean => {
+    if (hostname === domain) return true;
+    if (!domainMatches(hostname, domain)) return false;
+    const parts = hostname.split(".");
+    return !parts.some((_, i) => {
+        const suffix = parts.slice(i).join(".");
+        return suffix.length >= domain.length && isPublicSuffix(suffix);
+    });
 };
 
 /**
@@ -173,7 +199,7 @@ export const matchCodesToDomain = (
         if (confidence === 0) {
             if (issuer === hostname) {
                 confidence = 1.0;
-            } else if (issuer.includes(".") && !isPublicSuffix(issuer) && domainMatches(hostname, issuer)) {
+            } else if (issuer.includes(".") && domainCovers(hostname, issuer)) {
                 // If issuer itself is a domain (e.g., "example.com") and hostname is a subdomain
                 confidence = 0.95;
             }
@@ -200,15 +226,8 @@ export const matchCodesToDomain = (
             }
 
             if (knownDomains) {
-                for (const knownDomain of knownDomains) {
-                    const matchesExact = hostname === knownDomain;
-                    // Not on shared hosting, where subdomains belong to anyone
-                    const matchesSubdomain =
-                        !SHARED_HOSTING_SUFFIXES.has(knownDomain) && hostname.endsWith(`.${knownDomain}`);
-                    if (matchesExact || matchesSubdomain) {
-                        confidence = 0.95;
-                        break;
-                    }
+                if (knownDomains.some((knownDomain) => domainCovers(hostname, knownDomain))) {
+                    confidence = 0.95;
                 }
 
                 // If an issuer has known domains in KNOWN_DOMAIN_MAPPINGS, and the page
