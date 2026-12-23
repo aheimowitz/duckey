@@ -92,6 +92,13 @@ for (const transition of ["lock", "logout"]) {
     });
 }
 
+test("logout returns the token it cleared, so its session can be ended", async () => {
+    const { state, auth } = harness();
+    assert.equal(await auth.logout(), "dummy-token-a");
+    assert.equal(state.token, undefined);
+    assert.equal(await auth.logout(), undefined);
+});
+
 test("account B never joins or caches account A's pending sync", { timeout: 3000 }, async () => {
     const started = deferred(), oldResponse = deferred();
     const { state, auth, sync } = harness({ fetchCodes: (token) => {

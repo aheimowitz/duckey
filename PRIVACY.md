@@ -37,7 +37,7 @@ The extension keeps its data in its own database in your browser (IndexedDB), wh
 - If you set a PIN, the master key is stored encrypted with a key derived from that PIN.
 - If you turn on biometric or security key unlock (Windows Hello, Touch ID, a security key or a phone), the master key is stored encrypted with a key derived from a secret that only that authenticator produces after verifying you (the WebAuthn PRF extension). The secret never leaves your devices and is not sent to Ente or anyone else.
 
-Logging out clears your account data, codes, keys, PIN, added sites and remembered fields. Your settings are kept.
+Logging out clears your account data, codes, keys, PIN, added sites and remembered fields. Your settings are kept. It also ends the session on your Ente server, if it can be reached.
 
 ## Permissions
 

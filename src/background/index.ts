@@ -8,7 +8,7 @@ import { resolveAccentColor } from "@shared/accent";
 import { updateToolbarIcon } from "@shared/icon";
 import { matchCodesToDomain, setCustomMappings } from "@shared/domain-matcher";
 import { parseFingerprint } from "@shared/remembered-field";
-import { setApiBaseUrl } from "@shared/api";
+import { endSession, setApiBaseUrl } from "@shared/api";
 import type {
     AutofillAuthState,
     ExtensionMessage,
@@ -385,7 +385,9 @@ const handleMessage = async (
         }
 
         case "LOGOUT": {
-            await logout();
+            const token = await logout();
+            // Don't hold up the logout: it has to work offline too
+            if (token) endSession(token).catch((e) => console.log("Couldn't end the session on the server:", e));
             return { success: true };
         }
 

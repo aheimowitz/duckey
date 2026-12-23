@@ -93,6 +93,13 @@ export class APIError extends Error {
 }
 
 /**
+ * End the token's session on the server, as Ente's own apps do on logout.
+ */
+export const endSession = async (token: string): Promise<void> => {
+    await authenticatedFetch(buildApiUrl("users/logout"), token, { method: "POST" });
+};
+
+/**
  * Zod schema for entity diff response.
  */
 const RemoteAuthenticatorEntityChange = z.object({
