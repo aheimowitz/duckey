@@ -45,10 +45,15 @@ const SHARED_HOSTING_SUFFIXES = new Set([
     "wordpress.com",
 ]);
 /**
- * Subdomains of a known service where its customers host their own pages:
- * Azure VMs and Oracle Cloud object storage. Only a custom mapping matches.
+ * Subdomains of a built-in site where its customers publish their own pages.
+ * Only a custom mapping matches them.
  */
-const CUSTOMER_HOSTED = /(?:^|\.)(?:cloudapp\.azure\.com|objectstorage\.[a-z0-9-]+\.oraclecloud\.com)$/;
+const CUSTOMER_HOSTED = [
+    /(^|\.)cloudapp\.azure\.com$/, // Azure VMs
+    /(^|\.)objectstorage\.[^.]+\.oraclecloud\.com$/, // Oracle Cloud buckets
+    /(^|\.)s3(\.[^.]+)?\.wasabisys\.com$/, // Wasabi buckets
+    /\.[a-z]{2}(-\d+)?\.auth0\.com$/, // Auth0 tenants; Auth0 itself signs in on auth0.auth0.com
+];
 const COUNTRY_SECOND_LEVELS = new Set([
     "co", "com", "org", "net", "edu", "gov", "ac", "ne", "or", "go", "gen", "firm", "ind", "ltd", "me", "asso",
 ]);
@@ -174,7 +179,7 @@ export const matchCodesToDomain = (
             confidence = 0.99;
         }
 
-        if (confidence === 0 && CUSTOMER_HOSTED.test(hostname)) continue;
+        if (confidence === 0 && CUSTOMER_HOSTED.some((pattern) => pattern.test(hostname))) continue;
 
         // 1. Exact match (confidence: 1.0)
         if (confidence === 0) {
