@@ -75,12 +75,12 @@ export const App: React.FC = () => {
     };
 
     if (report === undefined) {
-        return <div className="welcome-page" />;
+        return <div className="welcome-page report-page" />;
     }
 
     if (report === null) {
         return (
-            <div className="welcome-page">
+            <div className="welcome-page report-page">
                 <TopBar />
                 <main className="welcome-card">
                     <div className="welcome-step-icon" aria-hidden="true">
@@ -194,11 +194,9 @@ export const App: React.FC = () => {
 };
 
 const TopBar: React.FC = () => (
-    <header className="welcome-topbar">
-        <div className="welcome-brand">
-            <Logo />
-            <span>Duckey</span>
-        </div>
+    <header className="nav-brand report-brand">
+        <Logo />
+        <span>Duckey</span>
     </header>
 );
 
