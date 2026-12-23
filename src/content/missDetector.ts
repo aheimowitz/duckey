@@ -15,7 +15,7 @@
  * trigger it. Nothing is sent anywhere: the user is shown a prompt and decides
  * whether to open the report page. The background limits how often prompts
  * appear (per site and per day; see background/report-suggestions.ts), and the
- * "Suggest reporting detection problems" setting turns them off.
+ * "Ask about missed fields" setting turns them off.
  */
 import { sendMessage } from "@shared/browser";
 import type { DetectionProblem, MFAFieldDetection } from "@shared/types";

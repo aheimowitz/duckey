@@ -149,7 +149,7 @@ export const App: React.FC = () => {
     const [expandedBuiltIn, setExpandedBuiltIn] = useState<string | null>(null);
     const [showAllBuiltIn, setShowAllBuiltIn] = useState(false);
 
-    // Sites where "Offer to report missed fields" won't ask again
+    // Sites where "Ask about missed fields" won't ask again
     const [mutedReportSites, setMutedReportSites] = useState(0);
     const [showReportDetails, setShowReportDetails] = useState(false);
     useEffect(() => {
@@ -810,6 +810,8 @@ export const App: React.FC = () => {
                             {siteEntries.length === 0 ? (
                                 <p className="empty-state">
                                     None yet. Add a site here when Duckey suggests the wrong code there, or none.
+                                    If Duckey misses a code field, right-click it, choose <em>Fill code with Duckey</em>{" "}
+                                    and tick <em>Always use this field</em>.
                                 </p>
                             ) : (
                                 <ul className="site-list">
@@ -953,11 +955,11 @@ export const App: React.FC = () => {
                     <Section title="Advanced">
                         <Card>
                             <Row
-                                title="Offer to report missed fields"
-                                description="Asks when Duckey seems to miss a code field or pick the wrong one. It checks on your device and sends nothing unless you report."
+                                title="Ask about missed fields"
+                                description="Asks when Duckey seems to miss a code field or pick the wrong one, so you can have it remembered or report it. It checks on your device and sends nothing unless you report."
                             >
                                 <Switch
-                                    label="Offer to report missed fields"
+                                    label="Ask about missed fields"
                                     checked={settings.suggestDetectionReports}
                                     onChange={() => handleToggle("suggestDetectionReports")}
                                 />
