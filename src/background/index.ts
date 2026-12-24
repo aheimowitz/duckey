@@ -8,7 +8,7 @@ import { resolveAccentColor } from "@shared/accent";
 import { updateToolbarIcon } from "@shared/icon";
 import { matchCodesToDomain, setCustomMappings } from "@shared/domain-matcher";
 import { parseFingerprint } from "@shared/remembered-field";
-import { setApiBaseUrl } from "@shared/api";
+import { endSession, setApiBaseUrl } from "@shared/api";
 import type {
     AutofillAuthState,
     ExtensionMessage,
@@ -390,7 +390,11 @@ const handleMessage = async (
         }
 
         case "LOGOUT": {
-            await logout();
+            const token = await logout();
+            // Startup may not have set the server yet, and the token must not go to another one
+            setApiBaseUrl((await settingsStorage.getSettings()).serverUrl);
+            // Don't hold up the logout: it has to work offline too
+            if (token) endSession(token).catch((e) => console.log("Couldn't end the session on the server:", e));
             return { success: true };
         }
 

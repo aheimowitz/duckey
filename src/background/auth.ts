@@ -159,10 +159,16 @@ export const lock = async (): Promise<void> => {
 };
 
 /**
- * Log out (clear all account data, keeping device settings).
+ * Log out (clear all account data, keeping device settings). Returns the auth
+ * token that was cleared, so its session can be ended on the server.
  */
-export const logout = async (): Promise<void> => {
-    await transitionVaultSession(clearAccountData);
+export const logout = async (): Promise<string | undefined> => {
+    let token: string | undefined;
+    await transitionVaultSession(async () => {
+        token = await authStorage.getToken();
+        await clearAccountData();
+    });
+    return token;
 };
 
 /**
