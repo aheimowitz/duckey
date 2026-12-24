@@ -68,12 +68,17 @@ test("pages hosted by a service's customers match only through a custom mapping"
         ["Wasabi", "s3.wasabisys.com"],
         ["Wasabi", "shop.s3.eu-central-1.wasabisys.com"],
         ["Auth0", "shop.us.auth0.com"],
+        ["Auth0", "shop.auth0.com"],
+        ["auth0.com", "shop.auth0.com"],
     ];
     for (const [issuer, host] of hosted) assert.equal(count(issuer, host), 0);
     assert.equal(count("Microsoft", "portal.azure.com"), 1);
     assert.equal(count("Oracle", "login.eu-paris-1.oraclecloud.com"), 1);
     assert.equal(count("Wasabi", "console.wasabisys.com"), 1);
-    assert.equal(count("Auth0", "auth0.auth0.com"), 1);
+    for (const host of ["auth0.com", "auth0.auth0.com", "manage.auth0.com"]) {
+        assert.equal(count("Auth0", host), 1);
+        assert.equal(count("auth0.com", host), 1);
+    }
     matcher.setCustomMappings(hosted.map(([issuer, domain]) => ({ domain, issuer, createdAt: 0 })));
     assert.equal(count("Oracle", "objectstorage.eu-paris-1.oraclecloud.com"), 1);
     matcher.setCustomMappings([]);

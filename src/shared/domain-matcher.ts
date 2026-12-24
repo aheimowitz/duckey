@@ -45,6 +45,8 @@ const SHARED_HOSTING_SUFFIXES = new Set([
     "wordpress.com",
     // Azure VMs
     "cloudapp.azure.com",
+    // Auth0 tenants; Auth0's own hosts are in the built-in sites
+    "auth0.com",
 ]);
 /** Shared hosting whose suffix includes a region */
 const REGIONAL_HOSTING_SUFFIXES = [
