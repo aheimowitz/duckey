@@ -6,7 +6,7 @@ import type Browser from "webextension-polyfill";
 import { browser, isFirefox, createAlarm, onAlarm, onMessage, onIdleStateChange, setIdleDetectionInterval } from "@shared/browser";
 import { resolveAccentColor } from "@shared/accent";
 import { updateToolbarIcon } from "@shared/icon";
-import { matchCodesToDomain, setCustomMappings } from "@shared/domain-matcher";
+import { matchCodesToDomain, setCustomMappings, suggestCodesForPopup } from "@shared/domain-matcher";
 import { parseFingerprint } from "@shared/remembered-field";
 import { endSession, setApiBaseUrl } from "@shared/api";
 import type {
@@ -423,7 +423,7 @@ const handleMessage = async (
             const customMappings = await customMappingsStorage.getMappings();
             setCustomMappings(customMappings);
             const { matchByName } = await settingsStorage.getSettings();
-            const matches = matchCodesToDomain(codes, message.domain, { matchByName });
+            const matches = suggestCodesForPopup(codes, message.domain, { matchByName });
             const timeOffset = await getTimeOffset();
             if (!isCurrentVaultSession(generation)) {
                 return { success: false, error: "Vault state changed" };

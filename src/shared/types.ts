@@ -110,7 +110,10 @@ export interface ExtensionSettings {
      * reports). Default: true
      */
     suggestDetectionReports: boolean;
-    /** Also match a code to a site with the same name (Vaultwarden on vaultwarden.org). Default: true */
+    /**
+     * Also use a code in pages of a site with the same name (Vaultwarden on
+     * vaultwarden.org). The popup suggests it either way. Default: true
+     */
     matchByName: boolean;
     /** Mask codes in the toolbar popup until clicked. Default: false */
     hideCodes: boolean;
@@ -307,6 +310,12 @@ export interface AuthenticatorEntityKey {
 export interface DomainMatch {
     code: Code;
     confidence: number;
+}
+
+/** A code the popup suggests for a site */
+export interface SiteSuggestion extends DomainMatch {
+    /** The page is offered it too. False for a name match with matchByName off */
+    inPage: boolean;
 }
 
 /**
