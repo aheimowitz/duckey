@@ -325,6 +325,7 @@ const handleMessage = async (
                         tabId,
                         frameId: sender.frameId ?? 0,
                         documentId: (sender as { documentId?: string }).documentId,
+                        rememberField: message.rememberField,
                         createdAt: Date.now(),
                     }));
                 }
@@ -517,7 +518,7 @@ const handleMessage = async (
             try {
                 const filled = (await browser.tabs.sendMessage(
                     request.tabId,
-                    { type: "FILL_OTP", code: otp, host: request.host, remember: remembered },
+                    { type: "FILL_OTP", code: otp, host: request.host, remember: remembered || request.rememberField },
                     target as Browser.Tabs.SendMessageOptionsType
                 )) as { success?: boolean } | undefined;
                 if (!filled?.success) throw new Error("Not filled");

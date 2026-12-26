@@ -11,6 +11,7 @@ import { ACCENT_COLORS, getResolvedAccentColor, getResolvedTheme } from "@shared
 import { renderDuckeyIconDataUrl } from "@shared/icon";
 import { browser, sendMessage } from "@shared/browser";
 import type { AutofillAuthState, AutofillCode, DetectionProblem } from "@shared/types";
+import { placeMenu, watchMenu } from "./menuGuard";
 import { answerReportSuggestion } from "./reportSuggestions";
 
 type ResolvedTheme = "light" | "dark";
@@ -41,6 +42,8 @@ interface DropdownProps {
     matches: AutofillCode[];
     onFill: (code: string, remember: boolean) => void;
     onClose: () => void;
+    /** The user opened the menu from its icon */
+    openedByUser: boolean;
     /** Offer to always use this field on this site */
     canRemember: boolean;
     theme: ResolvedTheme;
@@ -59,6 +62,7 @@ const Dropdown: React.FC<DropdownProps> = ({
     matches,
     onFill,
     onClose,
+    openedByUser,
     canRemember,
     theme,
     accentColor,
@@ -123,17 +127,26 @@ const Dropdown: React.FC<DropdownProps> = ({
     // Picking a code for a site no code matches happens in the toolbar popup,
     // which a page can't hide or draw over to trick the user into clicking
     const pickInDuckey = useCallback(() => {
-        sendMessage({ type: "OPEN_POPUP", pick: true }).catch(() => {
+        sendMessage({ type: "OPEN_POPUP", pick: true, rememberField: remember }).catch(() => {
             // Background unavailable; the toolbar icon still works
         });
         onClose();
-    }, [onClose]);
+    }, [onClose, remember]);
+
+    const guardRef = useRef<ReturnType<typeof watchMenu> | null>(null);
+    useEffect(() => {
+        const guard = watchMenu(shadowHost!, dropdownRef.current!, openedByUser);
+        guardRef.current = guard;
+        return guard.stop;
+    }, [openedByUser]);
 
     // Fill a matching code
-    const fillMatch = useCallback((code: AutofillCode) => {
+    const fillMatch = useCallback((code: AutofillCode, item: Element) => {
+        // The user may not have seen what they clicked: let them pick it there
+        if (!guardRef.current?.isSettled(item)) return pickInDuckey();
         const { otp } = liveOtp(code);
         if (otp) onFill(otp, remember);
-    }, [onFill, remember]);
+    }, [onFill, remember, pickInDuckey]);
 
     const colors = { ...themeColors[theme], accent: accentColor };
 
@@ -151,7 +164,8 @@ const Dropdown: React.FC<DropdownProps> = ({
             border: `1px solid ${colors.stroke}`,
             overflow: "hidden",
             zIndex: 2147483647,
-            fontFamily: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+            // Pages can redefine any named font, and with it what the menu says
+            fontFamily: "system-ui, sans-serif",
         },
         header: {
             display: "flex",
@@ -313,7 +327,7 @@ const Dropdown: React.FC<DropdownProps> = ({
                             onMouseDown={(e) => {
                                 e.preventDefault();
                                 e.stopPropagation();
-                                fillMatch(code);
+                                fillMatch(code, e.currentTarget);
                             }}
                             onMouseEnter={(e) => {
                                 (e.currentTarget as HTMLDivElement).style.backgroundColor = colors.backgroundHover;
@@ -783,6 +797,7 @@ const AutofillIcon: React.FC<AutofillIconProps> = ({
     const [isOpen, setIsOpen] = useState(() =>
         openOnShow ? !willAutoFill : shouldAutoOpenDropdown
     );
+    const [openedByUser, setOpenedByUser] = useState(false);
     // Auto-fill would have filled a lone match but is paused, and the caller
     // got the go-ahead to suggest a report
     const [showPausedPrompt, setShowPausedPrompt] = useState(suggestPausedReport);
@@ -825,6 +840,7 @@ const AutofillIcon: React.FC<AutofillIconProps> = ({
         e.preventDefault();
         e.stopPropagation();
         if (showPausedPrompt) closePausedPrompt("not-now");
+        setOpenedByUser(true);
         setIsOpen(!isOpen);
     };
 
@@ -896,6 +912,7 @@ const AutofillIcon: React.FC<AutofillIconProps> = ({
                     matches={matches}
                     onFill={handleFill}
                     onClose={() => setIsOpen(false)}
+                    openedByUser={openedByUser}
                     canRemember={canRemember}
                     theme={theme}
                     accentColor={accentColor}
@@ -955,10 +972,7 @@ const positionIcon = (
         ? rect.right + scrollX + padding
         : rect.right + scrollX - iconSize - padding;
 
-    shadowHost.style.position = "absolute";
-    shadowHost.style.top = `${top}px`;
-    shadowHost.style.left = `${left}px`;
-    shadowHost.style.zIndex = "2147483647";
+    placeMenu(shadowHost, top, left);
 };
 
 /**
@@ -996,13 +1010,16 @@ export const showPopup = (
     // Create shadow host
     shadowHost = document.createElement("div");
     shadowHost.id = "ente-auth-icon-host";
-    shadowHost.style.cssText = "all: initial; position: absolute; z-index: 2147483647;";
+    shadowHost.popover = "manual";
 
     const shadow = shadowHost.attachShadow({ mode: "closed" });
 
     // Create wrapper inside shadow DOM
     iconWrapper = document.createElement("div");
-    shadow.appendChild(iconWrapper);
+    // A site's own ::backdrop style would darken the page behind the icon
+    const style = document.createElement("style");
+    style.textContent = ":host::backdrop { display: none !important; }";
+    shadow.append(style, iconWrapper);
 
     // Mount React component
     iconRoot = createRoot(iconWrapper);
@@ -1022,10 +1039,13 @@ export const showPopup = (
         />
     );
 
-    document.body.appendChild(shadowHost);
+    // Everything outside an open modal dialog ignores clicks
+    (inputElement.closest("dialog:modal") ?? document.body).appendChild(shadowHost);
 
     // Position the icon
     positionIcon(inputElement, placement);
+    // Firefox before 125 has no popovers: picking a code goes through the toolbar popup
+    shadowHost.showPopover?.();
 
     // Reposition on scroll/resize
     const handleReposition = () => positionIcon(inputElement, placement);
