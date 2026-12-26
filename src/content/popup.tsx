@@ -11,7 +11,7 @@ import { ACCENT_COLORS, getResolvedAccentColor, getResolvedTheme } from "@shared
 import { renderDuckeyIconDataUrl } from "@shared/icon";
 import { browser, sendMessage } from "@shared/browser";
 import type { AutofillAuthState, AutofillCode, DetectionProblem } from "@shared/types";
-import { placeMenu, watchMenu } from "./menuGuard";
+import { placeMenu, raiseMenu, watchMenu } from "./menuGuard";
 import { answerReportSuggestion } from "./reportSuggestions";
 
 type ResolvedTheme = "light" | "dark";
@@ -1044,8 +1044,7 @@ export const showPopup = (
 
     // Position the icon
     positionIcon(inputElement, placement);
-    // Firefox before 125 has no popovers: picking a code goes through the toolbar popup
-    shadowHost.showPopover?.();
+    raiseMenu(shadowHost);
 
     // Reposition on scroll/resize
     const handleReposition = () => positionIcon(inputElement, placement);

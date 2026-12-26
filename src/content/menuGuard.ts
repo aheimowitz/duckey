@@ -50,15 +50,25 @@ const shadowRootOf = (element: Element): ShadowRoot | null => {
     return element instanceof HTMLElement && dom ? dom.openOrClosedShadowRoot(element) : null;
 };
 
-/** Whether the page has something in the top layer, inside shadow roots too */
-const isTopLayerShared = (root: Document | ShadowRoot, host: HTMLElement): boolean =>
-    [...root.querySelectorAll(TOP_LAYER)].some((element) => element !== host) ||
-    // A transition can keep something there after it's closed
-    root.getAnimations().some((animation) => (animation as CSSTransition).transitionProperty === "overlay") ||
+/** Whether something is true of the page or of a shadow root in it */
+const isInPage = (
+    test: (root: Document | ShadowRoot) => boolean,
+    root: Document | ShadowRoot = document
+): boolean =>
+    test(root) ||
     [...root.querySelectorAll("*")].some((element) => {
         const shadow = shadowRootOf(element);
-        return !!shadow && isTopLayerShared(shadow, host);
+        return !!shadow && isInPage(test, shadow);
     });
+
+/** Whether the page has something in the top layer */
+const isTopLayerShared = (host: HTMLElement): boolean =>
+    isInPage(
+        (root) =>
+            [...root.querySelectorAll(TOP_LAYER)].some((element) => element !== host) ||
+            // A transition can keep something there after it's closed
+            root.getAnimations().some((animation) => (animation as CSSTransition).transitionProperty === "overlay")
+    );
 
 /**
  * Whether a page around this frame has the same origin. It could hide the frame
@@ -78,6 +88,30 @@ const isFramedBySameOrigin = (): boolean => {
 
 const isOpen = (host: HTMLElement): boolean => host.matches(":is(:popover-open)");
 
+/** Whether a modal dialog the menu isn't in is open. With several, only the top one can be clicked */
+const isBehindModal = (host: HTMLElement): boolean =>
+    isInPage((root) =>
+        [...root.querySelectorAll("dialog:modal")].some((modal) => {
+            const { left, top, width, height } = modal.getBoundingClientRect();
+            return (
+                !modal.contains(host) &&
+                root.elementsFromPoint(left + width / 2, top + height / 2).includes(modal)
+            );
+        })
+    );
+
+/**
+ * Put the menu above everything on the page, but not above a modal dialog it isn't in:
+ * the dialog keeps clicks from the menu, and the menu would only hide its text.
+ */
+export const raiseMenu = (host: HTMLElement): boolean => {
+    // Firefox before 125 has no popovers: picking a code goes through the toolbar popup
+    if (!host.isConnected || !host.hasAttribute("popover") || isBehindModal(host)) return false;
+    if (isOpen(host)) host.hidePopover();
+    host.showPopover();
+    return true;
+};
+
 /** Whether the page can hide the menu, draw over it or show it differently */
 const canBeHidden = (host: HTMLElement): boolean => {
     const zoom = (host as { currentCSSZoom?: number }).currentCSSZoom ?? 1;
@@ -92,7 +126,7 @@ const canBeHidden = (host: HTMLElement): boolean => {
         zoom > 2 ||
         // In Firefox, a filter on the whole page applies to the top layer too
         (!REPORTS_VISIBILITY &&
-            (isTopLayerShared(document, host) ||
+            (isTopLayerShared(host) ||
                 !HARMLESS_FILTER.test(getComputedStyle(document.documentElement).filter)))
     );
 };
@@ -137,6 +171,8 @@ export const watchMenu = (
         const now = performance.now();
         checkPlace();
         if (canBeHidden(host) || now - checkedAt > MAX_BUSY_MS) restart();
+        // The modal dialog it was under may be closed now
+        if (!isOpen(host)) raiseMenu(host);
         checkedAt = now;
     };
     const schedule = () => {
@@ -158,17 +194,8 @@ export const watchMenu = (
             visible = entries.every((entry) => (entry as { isVisible?: boolean }).isVisible);
             if (visible) return;
             restart();
-            // Something may have opened above the menu, like a notification: get back on
-            // top, but not of a modal dialog, which keeps clicks from the menu
-            if (
-                !isOpen(host) ||
-                raises === MAX_RAISES ||
-                [...document.querySelectorAll(":modal")].some((modal) => !modal.contains(host))
-            )
-                return;
-            raises++;
-            host.hidePopover();
-            host.showPopover();
+            // Something may have opened above the menu, like a notification
+            if (isOpen(host) && raises < MAX_RAISES && raiseMenu(host)) raises++;
         },
         { trackVisibility: true, delay: 100 } as IntersectionObserverInit
     );

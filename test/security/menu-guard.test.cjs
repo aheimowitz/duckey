@@ -7,22 +7,26 @@ const TOP_LAYER = /popover-open/;
 // Just enough of a page to run the guard, with a clock moved by hand. chrome:
 // the browser tells whether the menu is visible, with page.see()
 const openMenu = ({ chrome = false, openedByUser = false } = {}) => {
-    const page = { now: 0, x: 0, open: true, filter: "none", topLayer: [], shadowTopLayer: [], timers: [],
+    const page = { now: 0, x: 0, open: true, popovers: true, filter: "none", topLayer: [], shadowTopLayer: [], timers: [],
         animations: [], pseudo: "none", zoom: 1, parent: undefined, raised: 0, modals: [], listeners: {},
         item: { top: 100, left: 100, bottom: 160, right: 400 } };
     const attributes = {};
     const root = (items, others) => ({
         querySelectorAll: (selector) =>
-            selector === ":modal" ? page.modals : TOP_LAYER.test(selector) ? items() : others,
+            selector === "dialog:modal" ? page.modals : TOP_LAYER.test(selector) ? items() : others,
         getAnimations: () => page.animations,
+        // Only the top modal dialog can be clicked
+        elementsFromPoint: () => page.modals.slice(-1),
     });
     const host = {
         getAttribute: (name) => attributes[name] ?? null,
         setAttribute: (name, value) => { attributes[name] = value; },
         getBoundingClientRect: () => ({ x: page.x, y: 0 }),
+        isConnected: true,
+        hasAttribute: (name) => name === "popover" && page.popovers,
         matches: () => page.open,
-        hidePopover: () => {},
-        showPopover: () => { page.raised++; },
+        hidePopover: () => { page.open = false; },
+        showPopover: () => { page.open = true; page.raised++; },
         get currentCSSZoom() { return page.zoom; },
     };
     const element = { openOrClosedShadowRoot: root(() => page.shadowTopLayer, []) };
@@ -59,7 +63,7 @@ const openMenu = ({ chrome = false, openedByUser = false } = {}) => {
             page.timers.splice(0).forEach((callback) => callback());
         }
     };
-    return { page, host, menu, wait };
+    return { page, host, menu, wait, raise: () => guard.raiseMenu(host) };
 };
 
 test("a click on the menu counts once it has been in plain sight for a moment", () => {
@@ -161,13 +165,48 @@ test("Chrome: a popover of the site doesn't matter unless it covers the menu", (
     assert.equal(menu.isSettled(), true);
 });
 
-test("Chrome: the menu stays under a modal dialog, unless it's in it", () => {
-    for (const isInside of [false, true]) {
-        const { page } = openMenu({ chrome: true });
-        page.modals = [{ contains: () => isInside }];
-        page.see(false);
-        assert.equal(page.raised, isInside ? 1 : 0);
+const modal = (isAroundMenu) => ({
+    contains: () => isAroundMenu,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 600, height: 400 }),
+});
+
+test("the menu stays under the modal dialog on top, unless it's in it", () => {
+    for (const [modals, raised] of [[[false], 0], [[true], 1], [[true, false], 0], [[false, true], 1]]) {
+        const { page, raise } = openMenu();
+        page.modals = modals.map(modal);
+        // Shown again, like when the window gets focus
+        raise();
+        assert.equal(page.raised, raised, `in the dialogs: ${modals}`);
     }
+});
+
+test("Chrome: the menu doesn't get back on top of a modal dialog", () => {
+    const { page } = openMenu({ chrome: true });
+    page.modals = [modal(false)];
+    page.see(false);
+    assert.equal(page.raised, 0);
+});
+
+test("a menu shown under a modal dialog comes back once it's closed", () => {
+    const { page, menu, wait } = openMenu();
+    page.open = false;
+    page.modals = [modal(false)];
+    wait(400);
+    assert.equal(page.raised, 0);
+    page.modals = [];
+    wait(100);
+    assert.equal(page.raised, 1);
+    assert.equal(menu.isSettled(), false);
+    wait(400);
+    assert.equal(menu.isSettled(), true);
+});
+
+test("browsers without popovers never count a click", () => {
+    const { page, menu, wait } = openMenu();
+    page.open = page.popovers = false;
+    wait(400);
+    assert.equal(page.raised, 0);
+    assert.equal(menu.isSettled(), false);
 });
 
 test("Chrome: the menu doesn't keep fighting with something that also gets back on top", () => {
