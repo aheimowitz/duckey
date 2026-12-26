@@ -23,6 +23,8 @@ export interface PickRequest {
     frameId: number;
     /** The asking document, where the browser reports one */
     documentId?: string;
+    /** The user asked to always use the field, before the popup opened */
+    rememberField?: boolean;
     createdAt: number;
     /** Token of the popup that claimed the request; only it may answer */
     claimedBy?: string;

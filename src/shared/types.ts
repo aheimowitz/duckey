@@ -185,7 +185,8 @@ export type ExtensionMessage =
     | { type: "LOGIN_COMPLETE"; token: string; email: string; keyAttributes: KeyAttributes; masterKey: string }
     | { type: "OPEN_LOGIN_PAGE" }
     // pick: opened from "Pick a code for this site" in a page
-    | { type: "OPEN_POPUP"; pick?: boolean }
+    // rememberField: the user also asked to always use the field there
+    | { type: "OPEN_POPUP"; pick?: boolean; rememberField?: boolean }
     | { type: "LOGOUT" }
     | { type: "LOCK" }
     | { type: "UNLOCK"; password: string }

@@ -42,6 +42,8 @@ interface DropdownProps {
     matches: AutofillCode[];
     onFill: (code: string, remember: boolean) => void;
     onClose: () => void;
+    /** The user opened the menu from its icon */
+    openedByUser: boolean;
     /** Offer to always use this field on this site */
     canRemember: boolean;
     theme: ResolvedTheme;
@@ -60,6 +62,7 @@ const Dropdown: React.FC<DropdownProps> = ({
     matches,
     onFill,
     onClose,
+    openedByUser,
     canRemember,
     theme,
     accentColor,
@@ -124,18 +127,18 @@ const Dropdown: React.FC<DropdownProps> = ({
     // Picking a code for a site no code matches happens in the toolbar popup,
     // which a page can't hide or draw over to trick the user into clicking
     const pickInDuckey = useCallback(() => {
-        sendMessage({ type: "OPEN_POPUP", pick: true }).catch(() => {
+        sendMessage({ type: "OPEN_POPUP", pick: true, rememberField: remember }).catch(() => {
             // Background unavailable; the toolbar icon still works
         });
         onClose();
-    }, [onClose]);
+    }, [onClose, remember]);
 
     const guardRef = useRef<ReturnType<typeof watchMenu> | null>(null);
     useEffect(() => {
-        const guard = watchMenu(shadowHost!);
+        const guard = watchMenu(shadowHost!, dropdownRef.current!, openedByUser);
         guardRef.current = guard;
         return guard.stop;
-    }, []);
+    }, [openedByUser]);
 
     // Fill a matching code
     const fillMatch = useCallback((code: AutofillCode, item: Element) => {
@@ -794,6 +797,7 @@ const AutofillIcon: React.FC<AutofillIconProps> = ({
     const [isOpen, setIsOpen] = useState(() =>
         openOnShow ? !willAutoFill : shouldAutoOpenDropdown
     );
+    const [openedByUser, setOpenedByUser] = useState(false);
     // Auto-fill would have filled a lone match but is paused, and the caller
     // got the go-ahead to suggest a report
     const [showPausedPrompt, setShowPausedPrompt] = useState(suggestPausedReport);
@@ -836,6 +840,7 @@ const AutofillIcon: React.FC<AutofillIconProps> = ({
         e.preventDefault();
         e.stopPropagation();
         if (showPausedPrompt) closePausedPrompt("not-now");
+        setOpenedByUser(true);
         setIsOpen(!isOpen);
     };
 
@@ -907,6 +912,7 @@ const AutofillIcon: React.FC<AutofillIconProps> = ({
                     matches={matches}
                     onFill={handleFill}
                     onClose={() => setIsOpen(false)}
+                    openedByUser={openedByUser}
                     canRemember={canRemember}
                     theme={theme}
                     accentColor={accentColor}
@@ -1010,7 +1016,10 @@ export const showPopup = (
 
     // Create wrapper inside shadow DOM
     iconWrapper = document.createElement("div");
-    shadow.appendChild(iconWrapper);
+    // A site's own ::backdrop style would darken the page behind the icon
+    const style = document.createElement("style");
+    style.textContent = ":host::backdrop { display: none !important; }";
+    shadow.append(style, iconWrapper);
 
     // Mount React component
     iconRoot = createRoot(iconWrapper);
