@@ -19,6 +19,8 @@ const MAX_CHECK_MS = 200;
 const MAX_BUSY_MS = 500;
 /** How long the page may keep scrolling after the wheel or the finger stops */
 const SCROLL_MS = 250;
+/** How many times the menu gets back on top. More would be a fight with another extension's menu */
+const MAX_RAISES = 2;
 
 /** Filters that change the colors of the menu but can't hide it */
 const HARMLESS_FILTER = /^(none|((grayscale|sepia|saturate|hue-rotate)\([^)]*\)|invert\(1\)| )+)$/;
@@ -59,16 +61,16 @@ const isTopLayerShared = (root: Document | ShadowRoot, host: HTMLElement): boole
     });
 
 /**
- * Whether a page around this frame is on the same site. It could hide the frame
- * and read the code. A page of another site can hide it too, but not read it.
+ * Whether a page around this frame has the same origin. It could hide the frame
+ * and read the code. Any other page can hide it too, but not read it.
  */
-const isFramedBySameSite = (): boolean => {
+const isFramedBySameOrigin = (): boolean => {
     for (let page: Window = window; page !== page.parent; ) {
         page = page.parent;
         try {
             if (page.document) return true;
         } catch {
-            // Another site
+            // Another origin
         }
     }
     return false;
@@ -80,7 +82,7 @@ const isOpen = (host: HTMLElement): boolean => host.matches(":is(:popover-open)"
 const canBeHidden = (host: HTMLElement): boolean => {
     const zoom = (host as { currentCSSZoom?: number }).currentCSSZoom ?? 1;
     return (
-        isFramedBySameSite() ||
+        isFramedBySameOrigin() ||
         host.getAttribute("style") !== menuStyle ||
         !isOpen(host) ||
         // Style sheets can still add these to the menu, over the rest of it
@@ -112,6 +114,7 @@ export const watchMenu = (
     let scrolledAt = -SCROLL_MS;
     let place = "";
     let timer = 0;
+    let raises = 0;
     let visible = !REPORTS_VISIBILITY;
 
     const restart = () => {
@@ -155,8 +158,15 @@ export const watchMenu = (
             visible = entries.every((entry) => (entry as { isVisible?: boolean }).isVisible);
             if (visible) return;
             restart();
-            // Something may have opened above the menu, like a notification: get back on top
-            if (!isOpen(host)) return;
+            // Something may have opened above the menu, like a notification: get back on
+            // top, but not of a modal dialog, which keeps clicks from the menu
+            if (
+                !isOpen(host) ||
+                raises === MAX_RAISES ||
+                [...document.querySelectorAll(":modal")].some((modal) => !modal.contains(host))
+            )
+                return;
+            raises++;
             host.hidePopover();
             host.showPopover();
         },

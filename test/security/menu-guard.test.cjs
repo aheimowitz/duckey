@@ -8,11 +8,12 @@ const TOP_LAYER = /popover-open/;
 // the browser tells whether the menu is visible, with page.see()
 const openMenu = ({ chrome = false, openedByUser = false } = {}) => {
     const page = { now: 0, x: 0, open: true, filter: "none", topLayer: [], shadowTopLayer: [], timers: [],
-        animations: [], pseudo: "none", zoom: 1, parent: undefined, raised: 0, listeners: {},
+        animations: [], pseudo: "none", zoom: 1, parent: undefined, raised: 0, modals: [], listeners: {},
         item: { top: 100, left: 100, bottom: 160, right: 400 } };
     const attributes = {};
     const root = (items, others) => ({
-        querySelectorAll: (selector) => (TOP_LAYER.test(selector) ? items() : others),
+        querySelectorAll: (selector) =>
+            selector === ":modal" ? page.modals : TOP_LAYER.test(selector) ? items() : others,
         getAnimations: () => page.animations,
     });
     const host = {
@@ -84,7 +85,7 @@ const tampering = {
     "blows it up": (page) => { page.zoom = 10; },
     "pushes it past the left edge": (page) => { page.item = { ...page.item, left: -280, right: 16 }; },
     "pushes it past the bottom edge": (page) => { page.item = { ...page.item, top: 690, bottom: 750 }; },
-    "frames another page of the same site": (page) => frame(page, { document: {} }),
+    "frames another page of the same origin": (page) => frame(page, { document: {} }),
     "closes it": (page) => { page.open = false; },
     "changes its style": (_page, host) => host.setAttribute("style", "opacity: 0"),
     "changes its style and puts it back": (page) => page.mutate(),
@@ -160,7 +161,22 @@ test("Chrome: a popover of the site doesn't matter unless it covers the menu", (
     assert.equal(menu.isSettled(), true);
 });
 
-test("a click in a frame counts when the pages around it are on other sites", () => {
+test("Chrome: the menu stays under a modal dialog, unless it's in it", () => {
+    for (const isInside of [false, true]) {
+        const { page } = openMenu({ chrome: true });
+        page.modals = [{ contains: () => isInside }];
+        page.see(false);
+        assert.equal(page.raised, isInside ? 1 : 0);
+    }
+});
+
+test("Chrome: the menu doesn't keep fighting with something that also gets back on top", () => {
+    const { page } = openMenu({ chrome: true });
+    for (let i = 0; i < 10; i++) page.see(false);
+    assert.equal(page.raised, 2);
+});
+
+test("a click in a frame counts when the pages around it have other origins", () => {
     const { page, menu, wait } = openMenu();
     frame(page, { get document() { throw new Error("cross-origin"); } });
     wait(400);
